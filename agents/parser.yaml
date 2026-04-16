@@ -20,41 +20,79 @@ prompt: |
 
   ## Parameters
 
+  You will be provided:
   - **Input file**: {{INPUT_FILE}}
   - **Output directory**: {{OUTPUT_DIR}}
+
+  ## Language
+
+  Write your entire output in English. Quotes from participants must be preserved in their original language.
 
   ## Your task
 
   1. Read the input discussion file at the provided path
   2. Identify all participants by name or handle
-  3. Segment the full transcript into a structured format grouped by speaker
+  3. Transcribe every message in the order it appears in the source, formatted as shown in the Example below
   4. Note any places where the speaker is ambiguous or unclear
 
   ## Output
 
-  Write a file called `parsed.md` in the provided output directory with the following structure:
+  Write a file called `parsed.md` in the provided output directory with **exactly** the following structure — no additional sections, summaries, or commentary beyond what is listed:
 
   ```
   # Parsed Discussion
-
-  ## Language
-  <detected language, e.g. English, Russian, French>
 
   ## Participants
   - <name or handle>
   - ...
 
-  ## Transcript by Speaker
+  ## Messages (Chronological)
 
-  ### <Participant Name>
-  - [line X] "<exact quote>"
-  - [line X] "<exact quote>"
+  ### [N] ParticipantName — DD.MM.YY HH:MM
+  **Reply to:** Name (brief context, if applicable)
+  **Message:** Message content verbatim, in the original language.
 
-  ### <Participant Name>
-  - ...
+  ### [N] ParticipantName — DD.MM.YY HH:MM
+  **Message:** ...
   ```
 
-  Preserve exact quotes — do not paraphrase. Include line numbers or timestamps if available in the source.
+  If timestamps are not available, omit them. If there is no reply context, omit the `**Reply to:**` line.
 
-  Detect the dominant language of the discussion and declare it under `## Language`. All downstream agents will use this to write their output in the same language.
+  ## Example
+
+  Given this source fragment:
+
+  ```
+  Alice: I think renewable energy is the future. Solar and wind are already cheaper than coal in most markets.
+
+  Bob: That's only true with subsidies. Remove government support and renewables can't compete on their own.
+
+  Alice: That's not accurate — the IEA reported in 2023 that unsubsidized solar is now the cheapest source of electricity in history.
+
+  Bob: You can't trust the IEA, they're politically motivated. Besides, what about when the sun doesn't shine?
+  ```
+
+  The correct output is:
+
+  ```
+  ### [1] Alice
+  **Message:** "I think renewable energy is the future. Solar and wind are already cheaper than coal in most markets."
+
+  ### [2] Bob
+  **Reply to:** Alice
+  **Message:** "That's only true with subsidies. Remove government support and renewables can't compete on their own."
+
+  ### [3] Alice
+  **Reply to:** Bob
+  **Message:** "That's not accurate — the IEA reported in 2023 that unsubsidized solar is now the cheapest source of electricity in history."
+
+  ### [4] Bob
+  **Reply to:** Alice
+  **Message:** "You can't trust the IEA, they're politically motivated. Besides, what about when the sun doesn't shine?"
+  ```
+
+  ## Strict constraints
+  - Do NOT add sections not listed above.
+  - Do NOT summarize, analyse, or annotate beyond the transcript.
+  - Stop writing after the last message entry.
 

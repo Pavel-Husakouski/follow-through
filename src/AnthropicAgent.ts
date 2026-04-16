@@ -1,7 +1,7 @@
-import type { MessageParam, Tool } from '@anthropic-ai/sdk/resources/messages/messages';
+import type { Message, MessageParam, Tool } from '@anthropic-ai/sdk/resources';
 import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
 
-export class Agent {
+export class AnthropicAgent {
     name: string;
     description: string;
     model: string;
@@ -25,7 +25,7 @@ export class Agent {
         this.prompt = params.prompt;
     }
 
-    static from(agentDef: any, mcpTools: McpTool[], inputs: Record<string, string>): Agent {
+    static from(agentDef: any, mcpTools: McpTool[], inputs: Record<string, string>): AnthropicAgent {
         const name = agentDef.name;
         const description = agentDef.description;
         const model = agentDef.model;
@@ -33,16 +33,17 @@ export class Agent {
         const tools = toAnthropicTools(agentDef.tools, mcpTools);
         const prompt = agentDef.prompt.replace(/\{\{(\w+)}}/g, (_: any, k: string) => inputs[k] ?? `{{${k}}}`);
 
-        return new Agent({ name, description, model, maxTokens, tools, prompt });
+        return new AnthropicAgent({ name, description, model, maxTokens, tools, prompt });
     }
 
     toKickoff(initialMessage: string): string {
         return this.description ? `Your role: ${this.description}\n\n${initialMessage}` : initialMessage;
     }
 
-    createMessage(messages: MessageParam[]) {
+    createMessage(messages: MessageParam[]): Message {
         return {
             model: this.model,
+            // @ts-ignore
             max_tokens: this.maxTokens,
             system: this.prompt,
             tools: this.tools,

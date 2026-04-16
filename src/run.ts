@@ -4,9 +4,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import yaml from 'js-yaml';
 import path from 'node:path';
-import { System } from './System';
-import { Task } from './Task';
-import { Agent } from './Agent';
+import { MainSystem } from './MainSystem';
+import { AnthropicTask } from './AnthropicTask';
+import { AnthropicAgent } from './AnthropicAgent';
 import Anthropic from '@anthropic-ai/sdk';
 
 const __dirname = import.meta.dirname;
@@ -35,16 +35,15 @@ async function main(ctx: RunContext): Promise<void> {
     const agentPath = path.resolve(ctx.agentDefPath, 'parser.yaml');
     const agentDef = yaml.load(readFileSync(agentPath, { encoding: 'utf8' })) as any;
     const inputs = resolveInputs(agentDef.input);
-    const agent = Agent.from(agentDef, tools, inputs);
+    const agent = AnthropicAgent.from(agentDef, tools, inputs);
 
-    const task = new Task({
+    const task = new AnthropicTask({
         agent,
     });
 
-    await System.run({ mcp, anthropic }, [task]);
+    await MainSystem.run({ mcp, anthropic }, [task]);
 
-    console.log('Done.');
-    console.log('Journal:', JSON.stringify(task.journal, null, 2));
+    // console.log('Journal:', task.journalJson());
 
     await mcp.close();
 }
