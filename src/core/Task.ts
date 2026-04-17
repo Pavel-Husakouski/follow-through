@@ -2,8 +2,23 @@ import { SystemCall } from './SystemCall';
 import { CallModel, CallTool } from '../SystemCall';
 import { StepByStep } from './StepByStep';
 
-export abstract class Task<M> implements StepByStep {
+export enum TaskState {
+    Idle = 'idle',
+    Running = 'running',
+    Waiting = 'waiting',
+    Done = 'done',
+    Error = 'error',
+}
+
+export abstract class Task<M = any> implements StepByStep {
+    private id: number = null;
+    private _state: TaskState = TaskState.Idle;
     protected initialMessage = 'Execute your task.';
+    protected coroutine: Generator<SystemCall, SystemCall, M> = null;
+
+    get state(): TaskState {
+        return this._state;
+    }
 
     abstract onInit(): void;
 
@@ -11,23 +26,29 @@ export abstract class Task<M> implements StepByStep {
 
     abstract onUsage(usage: M): void;
 
-    async *step(): AsyncGenerator<SystemCall> {
+    *step(): Generator<SystemCall> {
+        this._state = TaskState.Running;
         this.onInit();
 
         while (true) {
-            const response: M = await (yield CallModel.from(this.createMessage()));
+            this._state = TaskState.Waiting;
+            const response: M = yield CallModel.from(this.createMessage());
+            this._state = TaskState.Running;
 
             this.onResponse(response);
             this.onUsage(response);
 
             if (this.isEndTurn(response)) {
                 this.onEndTurn(response);
+                this._state = TaskState.Done;
 
                 break;
             }
 
             if (this.isToolUse(response)) {
-                const results = await (yield CallTool.from(response));
+                this._state = TaskState.Waiting;
+                const results = yield CallTool.from(response);
+                this._state = TaskState.Running;
 
                 this.onToolUse(response, results);
 
@@ -49,4 +70,29 @@ export abstract class Task<M> implements StepByStep {
     abstract createMessage(): M;
 
     abstract onUnexpectedResponse(response: M): never;
+
+    start(id: number): this {
+        if (this.coroutine != null) {
+            throw new Error(`[${this.id}] Pipeline broke - task has begun already!`);
+        }
+
+        this.id = id;
+        this._state = TaskState.Waiting;
+        this.coroutine = this.step();
+
+        return this;
+    }
+
+    next(value: M) {
+        if (this.coroutine == null) {
+            throw new Error(`[${this.id}] Pipeline broke - task has not been started!`);
+        }
+
+        try {
+            return this.coroutine.next(value);
+        } catch (e) {
+            this._state = TaskState.Error;
+            throw e;
+        }
+    }
 }

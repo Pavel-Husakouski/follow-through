@@ -5,7 +5,7 @@ export class CallTool extends SystemCall {
         super();
     }
 
-    static from<M>(message: M) {
+    static from(message: any) {
         return new CallTool(message);
     }
 
@@ -19,11 +19,11 @@ export class CallModel extends SystemCall {
         super();
     }
 
-    static from<M>(message: M) {
+    static from(message: any) {
         return new CallModel(message);
     }
 
-    static isIt<M>(call: unknown): call is CallModel {
+    static isIt(call: unknown): call is CallModel {
         return call instanceof CallModel;
     }
 }

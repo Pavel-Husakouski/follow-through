@@ -1,54 +1,87 @@
 import { setTimeout } from 'timers/promises';
 import { SystemCall } from './SystemCall';
+import { Task } from './Task';
+import { isResolved } from '../utils';
 
 export abstract class System {
-    private MAX_STEPS = 50;
+    private MAX_STEPS = 100;
 
-    private resultMap = new Map<AsyncGenerator<SystemCall, SystemCall, Promise<any>>, Promise<any>>();
+    private resultMap = new Map<Task, Promise<any>>();
 
     protected abstract onCall(value: SystemCall): Promise<any>;
 
-    async run(taskList: AsyncGenerator<SystemCall, SystemCall, Promise<any>>[]) {
+    async run(initialTaskList: Task[]) {
         let steps = 0;
+        let idCounter = 0;
+
+        const taskList = initialTaskList.map((t) => t.start(idCounter++));
 
         while (true) {
-            const task = taskList.shift();
-
-            if (!task) {
-                console.log('Starved, no tasks to run. Waiting for new tasks...');
-
-                await setTimeout(1000);
-
-                continue;
+            if (taskList.length === 0 && this.resultMap.size === 0) {
+                console.log('No tasks to run, exiting.');
+                break;
             }
 
-            if (steps++ >= this.MAX_STEPS) {
+            const task = await this.nextTask(taskList);
+
+            if (task != null) {
+                const stored = this.resultMap.get(task);
+                let result: any = undefined;
+
+                if (stored !== undefined) {
+                    console.assert((await isResolved(stored)) === true, 'Task result should be resolved at this point');
+
+                    result = await stored;
+
+                    this.resultMap.delete(task);
+                }
+
+                const { done, value: call } = task.next(result);
+
+                if (done === true) continue;
+
+                this.resultMap.set(task, this.onCall(call));
+                taskList.push(task);
+            }
+
+            if (task == null) {
+                console.log('\nStarved, no tasks to run. Waiting for new tasks...');
+            } else {
+                steps++;
+            }
+
+            if (steps >= this.MAX_STEPS) {
                 console.error(`Reached max steps (${this.MAX_STEPS}), stopping.`);
                 break;
             }
 
-            const callResult = getDel(this.resultMap, task);
-            const { done, value: parameters } = await task.next(callResult);
+            await setTimeout(1000);
+        }
+    }
 
-            if (done === true) {
+    private async nextTask(taskList: Task<any>[]) {
+        for (let i = 0; i < taskList.length; i++) {
+            const task = taskList[i];
+
+            if (task.state !== 'waiting') {
                 continue;
             }
 
-            const result = this.onCall(parameters);
+            const stored = this.resultMap.get(task);
 
-            this.resultMap.set(task, result);
+            if (stored === undefined) {
+                taskList.splice(i, 1);
+                return task;
+            }
 
-            taskList.push(task);
+            const resolved = await isResolved(stored);
+
+            if (resolved) {
+                taskList.splice(i, 1);
+                return task;
+            }
         }
-    }
-}
 
-function getDel<K, R>(map: Map<K, R>, key: K): R {
-    if (!map.has(key)) {
-        return undefined as R;
+        return null;
     }
-
-    const value = map.get(key);
-    map.delete(key);
-    return value as R;
 }

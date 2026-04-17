@@ -1,5 +1,5 @@
 import { SystemCall } from './SystemCall';
 
 export interface StepByStep {
-    step(): AsyncGenerator<SystemCall>;
+    step(): Generator<SystemCall, SystemCall>;
 }

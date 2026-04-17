@@ -26,22 +26,35 @@ interface RunContext {
     mcpServersPath: string;
 }
 
+function parser(ctx: RunContext, tools) {
+    const agentPath = path.resolve(ctx.agentDefPath, 'parser.yaml');
+    const agentDef = yaml.load(readFileSync(agentPath, { encoding: 'utf8' })) as any;
+    const inputs = resolveInputs(agentDef.input);
+    const agent = AnthropicAgent.from(agentDef, tools, inputs);
+
+    return new AnthropicTask({
+        agent,
+    });
+}
+
+function summarizer(ctx: RunContext, tools) {
+    const agentPath = path.resolve(ctx.agentDefPath, 'summarizer.yaml');
+    const agentDef = yaml.load(readFileSync(agentPath, { encoding: 'utf8' })) as any;
+    const inputs = resolveInputs(agentDef.input);
+    const agent = AnthropicAgent.from(agentDef, tools, inputs);
+
+    return new AnthropicTask({
+        agent,
+    });
+}
+
 async function main(ctx: RunContext): Promise<void> {
     const mcpConfig = loadMcpServersConfig(ctx.mcpServersPath);
     const mcp = await mcpConnect(mcpConfig);
     const anthropic = new Anthropic();
     const { tools } = await mcp.listTools();
 
-    const agentPath = path.resolve(ctx.agentDefPath, 'parser.yaml');
-    const agentDef = yaml.load(readFileSync(agentPath, { encoding: 'utf8' })) as any;
-    const inputs = resolveInputs(agentDef.input);
-    const agent = AnthropicAgent.from(agentDef, tools, inputs);
-
-    const task = new AnthropicTask({
-        agent,
-    });
-
-    await MainSystem.run({ mcp, anthropic }, [task]);
+    await MainSystem.run({ mcp, anthropic }, [parser(ctx, tools), summarizer(ctx, tools)]);
 
     // console.log('Journal:', task.journalJson());
 
