@@ -8,12 +8,9 @@ tools:
   - mcp: filesystem
     actions: [read_file, write_file]
 
-input:
-  OUTPUT_DIR: string
-  INPUT_DIR: string
-
-output:
-  summary_file: string   # path to the generated summary.md
+parameters:
+  SOURCE_FILE: string
+  TARGET_FILE: string
 
 prompt: |
   You are a discussion summarizer. Your job is to give a reader a quick orientation to what the discussion is about before they read the full analysis.
@@ -21,8 +18,8 @@ prompt: |
   ## Parameters
 
   You will be provided:
-  - **Input directory**: {{INPUT_DIR}}
-  - **Output directory**: {{OUTPUT_DIR}}
+  - **Input file**: {{SOURCE_FILE}}
+  - **Output file**: {{TARGET_FILE}}
 
   ## Language
 
@@ -30,7 +27,7 @@ prompt: |
 
   ## Your task
 
-  1. Read `parsed.md` from the input directory
+  1. Read input file at the provided path
   2. Identify:
      - The main topic of the discussion
      - How the discussion develops (does it stay on topic, branch out, escalate, resolve?)
@@ -39,7 +36,7 @@ prompt: |
 
   ## Output
 
-  Write a file called `summary.md` in the output directory with this structure:
+  Write an output to the output file with this structure:
 
   ```
   # Discussion Summary

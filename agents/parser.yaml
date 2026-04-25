@@ -8,12 +8,9 @@ tools:
   - mcp: filesystem
     actions: [read_file, write_file]
 
-input:
-  INPUT_FILE: string
-  OUTPUT_DIR: string
-
-output:
-  parsed_file: string   # path to the generated parsed.md
+parameters:
+  SOURCE_FILE: string
+  TARGET_FILE: string
 
 prompt: |
   You are a discussion parser. Your job is to prepare a discussion transcript for downstream analysis.
@@ -21,8 +18,8 @@ prompt: |
   ## Parameters
 
   You will be provided:
-  - **Input file**: {{INPUT_FILE}}
-  - **Output directory**: {{OUTPUT_DIR}}
+  - **Input file**: {{SOURCE_FILE}}
+  - **Output file**: {{TARGET_FILE}}
 
   ## Language
 
@@ -37,7 +34,7 @@ prompt: |
 
   ## Output
 
-  Write a file called `parsed.md` in the provided output directory with **exactly** the following structure — no additional sections, summaries, or commentary beyond what is listed:
+  Write an output to the provided output file path with **exactly** the following structure — no additional sections, summaries, or commentary beyond what is listed:
 
   ```
   # Parsed Discussion

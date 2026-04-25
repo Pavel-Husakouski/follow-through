@@ -3,7 +3,7 @@ import { AnthropicAgent } from './AnthropicAgent';
 import { Task } from './core/Task';
 
 export class AnthropicTask extends Task<Message> {
-    private agent;
+    private agent: AnthropicAgent;
     private usage = { input: 0, output: 0 };
     private journal: MessageParam[] = [];
     protected initialMessage = 'Execute your task.';

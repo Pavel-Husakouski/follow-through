@@ -1,6 +1,7 @@
 import { config } from 'dotenv';
 import { readFileSync } from 'fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import yaml from 'js-yaml';
 import path from 'node:path';
@@ -8,6 +9,8 @@ import { MainSystem } from './MainSystem';
 import { AnthropicTask } from './AnthropicTask';
 import { AnthropicAgent } from './AnthropicAgent';
 import Anthropic from '@anthropic-ai/sdk';
+import { loadEnv } from './env';
+import { TaskDefinition } from './Definitions';
 
 const __dirname = import.meta.dirname;
 
@@ -19,70 +22,64 @@ export interface ServerConfig {
     args: string[];
 }
 
-await main(loadContext());
+await main();
 
-interface RunContext {
-    agentDefPath: string;
-    mcpServersPath: string;
-}
-
-function parser(ctx: RunContext, tools) {
-    const agentPath = path.resolve(ctx.agentDefPath, 'parser.yaml');
-    const agentDef = yaml.load(readFileSync(agentPath, { encoding: 'utf8' })) as any;
-    const inputs = resolveInputs(agentDef.input);
-    const agent = AnthropicAgent.from(agentDef, tools, inputs);
+function anthropicTask(args: TaskDefinition) {
+    const agent = AnthropicAgent.from(args.agent, args.tools, args.parameters);
 
     return new AnthropicTask({
         agent,
     });
 }
 
-function summarizer(ctx: RunContext, tools) {
-    const agentPath = path.resolve(ctx.agentDefPath, 'summarizer.yaml');
-    const agentDef = yaml.load(readFileSync(agentPath, { encoding: 'utf8' })) as any;
-    const inputs = resolveInputs(agentDef.input);
-    const agent = AnthropicAgent.from(agentDef, tools, inputs);
+function loadTask(args: { path: string; parameters: Record<string, string>; tools: McpTool[] }): TaskDefinition {
+    const agent = yaml.load(readFileSync(args.path, { encoding: 'utf8' })) as any;
+    const parameters = resolveParameters(agent.parameters, args.parameters);
+    const tools = args.tools;
 
-    return new AnthropicTask({
-        agent,
-    });
+    return { agent, tools, parameters };
 }
 
-async function main(ctx: RunContext): Promise<void> {
-    const mcpConfig = loadMcpServersConfig(ctx.mcpServersPath);
-    const mcp = await mcpConnect(mcpConfig);
+async function main(): Promise<void> {
+    const env = loadEnv(process.env);
+    const mcp = await mcpConnect(loadMcpServersConfig(env.mcpServersPath));
     const anthropic = new Anthropic();
     const { tools } = await mcp.listTools();
+    const data = (x: string) => path.resolve(env.dataPath, x);
+    const agentPath = (name: string) => path.resolve(env.agentDefPath, `${name}.yaml`);
 
-    await MainSystem.run({ mcp, anthropic }, [parser(ctx, tools), summarizer(ctx, tools)]);
+    const parser = anthropicTask(
+        loadTask({
+            path: agentPath('parser'),
+            parameters: { SOURCE_FILE: data('input/test.md'), TARGET_FILE: data('output/parsed.md') },
+            tools,
+        }),
+    );
+    const summarizer = anthropicTask(
+        loadTask({
+            path: agentPath('summarizer'),
+            parameters: { SOURCE_FILE: data('output/parsed.md'), TARGET_FILE: data('output/summary.md') },
+            tools,
+        }),
+    );
+
+    await MainSystem.run({ mcp, anthropic }, [parser, summarizer]);
 
     // console.log('Journal:', task.journalJson());
 
     await mcp.close();
 }
 
-function loadContext(): RunContext {
-    const agentDefPath = process.env.AGENT_DEF_PATH;
-    const mcpServersPath = process.env.MCP_SERVERS_PATH;
-
-    if (!agentDefPath) {
-        throw new Error('Missing env var: AGENT_DEF_PATH');
-    }
-
-    if (!mcpServersPath) {
-        throw new Error('Missing env var: MCP_SERVERS_PATH');
-    }
-
-    return { agentDefPath, mcpServersPath };
-}
-
-function resolveInputs(inputBlock: Record<string, string> | undefined): Record<string, string> {
+function resolveParameters(
+    inputBlock: Record<string, string> | undefined,
+    inputArgs: Record<string, string>,
+): Record<string, string> {
     if (!inputBlock) return {};
 
     const inputs: Record<string, string> = {};
 
     for (const key of Object.keys(inputBlock)) {
-        const value = process.env[key];
+        const value = inputArgs[key];
 
         if (!value) {
             throw new Error(`Agent requires input "${key}" but env var ${key} is not set`);

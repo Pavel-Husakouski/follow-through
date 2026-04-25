@@ -1,5 +1,6 @@
 import type { Message, MessageParam, Tool } from '@anthropic-ai/sdk/resources';
 import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
+import { AgentDefinition } from './Definitions';
 
 export class AnthropicAgent {
     name: string;
@@ -25,13 +26,13 @@ export class AnthropicAgent {
         this.prompt = params.prompt;
     }
 
-    static from(agentDef: any, mcpTools: McpTool[], inputs: Record<string, string>): AnthropicAgent {
+    static from(agentDef: AgentDefinition, mcpTools: McpTool[], parameters: Record<string, string>): AnthropicAgent {
         const name = agentDef.name;
         const description = agentDef.description;
         const model = agentDef.model;
         const maxTokens = agentDef.max_tokens;
         const tools = toAnthropicTools(agentDef.tools, mcpTools);
-        const prompt = agentDef.prompt.replace(/\{\{(\w+)}}/g, (_: any, k: string) => inputs[k] ?? `{{${k}}}`);
+        const prompt = agentDef.prompt.replace(/\{\{(\w+)}}/g, (_: any, k: string) => parameters[k] ?? `{{${k}}}`);
 
         return new AnthropicAgent({ name, description, model, maxTokens, tools, prompt });
     }

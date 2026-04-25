@@ -13,7 +13,7 @@ interface McpServersConfig {
   filesystem: ServerConfig;
 }
 
-const config: McpServersConfig = JSON.parse(readFileSync('./mcp-servers.json', { encoding: 'utf8' }));
+const config: McpServersConfig = JSON.parse(readFileSync('./config/mcp-servers.json', { encoding: 'utf8' }));
 const server = config.filesystem;
 
 const transport = new StdioClientTransport({

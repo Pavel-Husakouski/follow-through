@@ -2,6 +2,10 @@
   "filesystem": {
     "name": "filesystem",
     "command": "npx",
-    "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/pauel/@claude/agents/data"]
+    "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/enderman/@/fluffy-octo-umbrella-v2/data"]
+  },
+  "spawn_agent": {
+    "name": "spawn_agent",
+    "builtin": true
   }
 }

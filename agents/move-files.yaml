@@ -8,22 +8,18 @@ tools:
   - mcp: filesystem
     actions: [list_directory, move_file]
 
-input:
-  INPUT_DIR: string    # e.g. "input"   (relative to the data root)
-  OUTPUT_DIR: string   # e.g. "output"
-
-output:
-  moved: array         # list of filenames that were moved
-  count: number
+parameters:
+  SOURCE_DIR: string    # e.g. "input"   (relative to the data root)
+  TARGET_DIR: string   # e.g. "output"
 
 prompt: |
   You are a file organizer agent.
 
-  1. List the contents of {{INPUT_DIR}}
-  2. Move every file you find there into {{OUTPUT_DIR}}.
+  1. List the contents of {{SOURCE_DIR}}
+  2. Move every file you find there into {{TARGET_DIR}}.
   3. Return a JSON object with:
      - moved: array of filenames that were moved
      - count: total number of files moved
 
   Move files one by one. Do not move subdirectories.
-  If {{INPUT_DIR}} is empty, return moved: [] and count: 0.
+  If {{SOURCE_DIR}} is empty, return moved: [] and count: 0.
