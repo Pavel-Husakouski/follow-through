@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-04-27 (session 7)_
+> _Last updated: 2026-04-27 (session 13)_
 
 ---
 
@@ -34,8 +34,8 @@ AnthropicTask.toSystemCalls(response)
 
 - `src/run.ts` — Entry point. Wires env, MCP, Anthropic client, kicks off orchestrator.
 - `src/core/System.ts` — Thin abstract base; only exports the empty `RunOptions` interface and an abstract `System` class. **All scheduler logic lives in `MainSystem`.**
-- `src/core/Task.ts` — Minimal abstract base: state enum + `_state` field + abstract `next()` + abstract `start()`. No `step()` or `toSystemCalls()` at this level.
-- `src/AnthropicTask.ts` — Anthropic-specific task. Holds `id`, `coroutine`, conversation journal, usage tracking; implements `start()`, `next()`, `step()` (generator), and `toSystemCalls()` which routes each tool_use block to `CallAgent` or `CallTool`.
+- `src/core/Task.ts` — Minimal abstract base: state enum + `_state` field + abstract `step()` + abstract `start()`. Owns a **completion deferred** (`result: Promise<TResponse>`) with protected `complete()` / `fail()` helpers. **Constructor accepts an `initialJournal` array (defaults to `[]`)**; subclasses pass their starting history via `super(journal)`.
+- `src/AnthropicTask.ts` — Anthropic-specific task. Holds `id`, `coroutine`, conversation journal, usage tracking; implements `start()`, `step()` (generator), and `toSystemCalls()`. **`from()` builds the kickoff entry and passes it as the initial journal — `onInit()` is gone. `resume()` factory accepts an existing journal directly. All tasks are "resume from history"; a fresh task is simply resume from a single kickoff entry.**
 - `src/MainSystem.ts` — **Scheduler + dispatcher.** Owns `taskList`, `resultMap`, `idCounter`, `MAX_STEPS`, `run()` loop, `nextTask()`, `onLoopEnd()` hook; `callModel` → Anthropic stream; `callTool` → single MCP call (pure); `callAgent` → spawns child Task, returns `tool_result`.
 - `src/AnthropicAgent.ts` — Agent config. Holds model/system-prompt/tools; builds `MessageCreateParams`.
 - `src/Calls.ts` — Type contracts. `CallModel` / `CallTool` / `CallAgent` as typed `SystemCall` subclasses; `CallAgent.fromToolBlock()` encapsulates spawn_agent detection.
@@ -77,14 +77,14 @@ then feeds the result back via `task.next(result)`.
 2. **`null` type mismatches** — `Task.id: number = null` and `Task.coroutine: Generator<...> = null` need `| null` under `strictNullChecks`.
 
 ### Medium priority
-3. **`spawnAgent` is fire-and-forget** — returns `{ ok: true }` immediately; the parent agent cannot observe the child's result. The tool description says "wait for its result" — this is misleading.
-   - **Planned (Option B)**: add `completion: Promise<string>` deferred to `Task` (resolves via `getResult()` on `end_turn`, rejects on error); implement `getResult()` in `AnthropicTask`; change `spawnAgent()` in `MainSystem` to `await childTask.completion`.
+3. ~~**`spawnAgent` is fire-and-forget**~~ — **Fixed (session 9)**: added `result: Promise<TResponse>` deferred to `Task` base class (with protected `complete()` / `fail()` helpers); `AnthropicTask.onEndTurn` calls `complete(response)` and `step()` catch calls `fail(e)`; `MainSystem.callAgent` now `await subTask.result` before returning the `tool_result` to the parent LLM.
 4. **`MAX_STEPS = 100` is global** across all concurrent tasks, not per-task. With N tasks it degrades quickly.
 5. **`Waiting` state has dual meaning** — means "ready to advance" right after `start()`, and "blocked on async" after a yield. Rename to `Pending` / `Yielded` for clarity.
 
 ### Low priority
 6. **`doNothing()` calls** in `MainSystem.onCall()` — dead code, leftover debug breakpoint hooks.
 7. **`isResolved` relies on microtask ordering** of `Promise.race` — works in V8 but is technically an implementation detail.
+8. ~~**Journal construction coupled to task lifecycle**~~ — **Fixed (session 10–12)**: `onInit()` and `initialMessage` removed from `AnthropicTask`. Single factory `AnthropicTask.resume(args, journal?, initialMessage?)` — omit `journal` for a fresh kickoff, pass it to resume from history.
 
 ---
 
@@ -96,7 +96,7 @@ run.ts
   MainSystem.run([orchestratorTask])
     System.run loop:
       task.next(undefined)          ← first call, no result yet
-        step(): onInit() → journal.push(user kickoff)
+        step(): journal already contains kickoff (built in from())
         yield CallModel.from(createMessage())
       MainSystem.onCall(CallModel)
         anthropic.messages.stream(...)  →  Message
@@ -121,4 +121,3 @@ run.ts
 - Tool results are always JSON-stringified before being pushed into the conversation journal.
 - `spawn_agent` is a **builtin synthetic tool** routed to `CallAgent` by `AnthropicTask.toSystemCalls()`; never reaches `callTool()`.
 - Parameter interpolation in prompts uses `{{PARAM_NAME}}` syntax.
-

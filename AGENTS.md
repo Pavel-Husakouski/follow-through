@@ -1,9 +1,14 @@
 # Agents instructions
 
-ignore folders:
+##ignore folders:
 - data
 - .idea
 - .github
+
+## Comments
+avoid adding comments in code files;
+instead, prefer to use proper naming, clear structure
+drop comments such as /*------------------------*/ in favor of more modular code and helper functions
 
 ## Memory
 

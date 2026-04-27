@@ -17,7 +17,7 @@ async function main(): Promise<void> {
     const env = loadEnv(process.env);
     const { client: mcp, tools: mcpTools } = await mcpConnect(env.mcpConfig.filesystem);
     const tools = [...mcpTools, ...Object.values(env.builtInTools)];
-    const orchestrator = AnthropicTask.from(
+    const orchestrator = AnthropicTask.resume(
         loadTask({
             path: env.resolveAgent('orchestrator'),
             parameters: { SOURCE_FILE: env.resolveData('input/test.md'), OUTPUT_DIR: env.resolveData('output') },
@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     const subTasks = (name: string, parameters: Record<string, string>) => {
         const taskDef = loadTask({ path: env.resolveAgent(name), parameters, tools });
 
-        return AnthropicTask.from(taskDef);
+        return AnthropicTask.resume(taskDef);
     };
 
     await MainSystem.run({ mcp, anthropic: new Anthropic(), tools, subTasks, env }, [orchestrator]);

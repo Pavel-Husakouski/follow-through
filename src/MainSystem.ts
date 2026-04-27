@@ -75,7 +75,7 @@ export class MainSystem extends System {
                     this.resultMap.delete(task);
                 }
 
-                const { done, value: call } = task.next(result);
+                const { done, value: call } = task.step(result);
 
                 if (done === true) continue;
 
@@ -180,10 +180,13 @@ export class MainSystem extends System {
             throw new Error('Sub-tasks are not supported in this system');
         }
 
-        this.newTask(this.resources.subTasks(agentName, parameters));
+        const subTask = this.resources.subTasks(agentName, parameters);
+        this.newTask(subTask);
 
+        console.log(`[spawn_agent] waiting ← ${agentName}`);
+        const result = await subTask.result;
         console.log(`[spawn_agent] done ← ${agentName}`);
 
-        return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ ok: true, agent: agentName }) };
+        return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ result }) };
     }
 }

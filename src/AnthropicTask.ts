@@ -1,41 +1,33 @@
-import type {
-    Message,
-    MessageCreateParamsNonStreaming,
-    MessageParam,
-    TextBlock,
-    ToolUseBlock
-} from '@anthropic-ai/sdk/resources.js';
+import type { Message, MessageCreateParamsNonStreaming, TextBlock, ToolUseBlock } from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
 import { CallAgent, CallModel, CallTool } from './Calls';
 import { SystemCall } from './core/SystemCall';
 import { Task, TaskState } from './core/Task';
 import { TaskDefinition } from './Definitions';
 import { spawnAgent } from './config/builtins';
+import { MessageParam } from '@anthropic-ai/sdk/resources';
 
-export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message> {
+export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message, MessageParam> {
     private agent: AnthropicAgent;
     private usage = { input: 0, output: 0 };
-    private journal: MessageParam[] = [];
-    protected initialMessage = 'Execute your task.';
 
     protected id: number = null;
     protected coroutine: Generator<SystemCall, void, Message> = null;
 
-    protected constructor(params: { agent: AnthropicAgent; initialMessage?: string }) {
-        super();
+    protected constructor(params: { agent: AnthropicAgent; journal: MessageParam[] }) {
+        super(params.journal);
         this.agent = params.agent;
-        this.initialMessage = params.initialMessage ?? this.initialMessage;
     }
 
-    static from(args: TaskDefinition) {
+    static resume(args: TaskDefinition, journal?: MessageParam[], initialMessage = 'Execute your task.') {
         const agent = AnthropicAgent.from(args.agent, args.tools, args.parameters);
+        const resolvedJournal = journal ?? [{ role: 'user', content: [{ type: 'text', text: agent.toKickoff(initialMessage) }] }];
 
-        return new AnthropicTask({ agent });
+        return new AnthropicTask({ agent, journal: resolvedJournal });
     }
 
-    *step(): Generator<SystemCall, void, Message> {
+    *coLoop(): Generator<SystemCall, void, Message> {
         this._state = TaskState.Running;
-        this.onInit();
 
         while (true) {
             this._state = TaskState.Waiting;
@@ -80,12 +72,12 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
 
         this.id = id;
         this._state = TaskState.Waiting;
-        this.coroutine = this.step();
+        this.coroutine = this.coLoop();
 
         return this;
     }
 
-    next(value: Message) {
+    step(value: Message) {
         if (this.coroutine == null) {
             throw new Error(`[${this.id}] Pipeline broke - task has not been started!`);
         }
@@ -94,6 +86,7 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
             return this.coroutine.next(value);
         } catch (e) {
             this._state = TaskState.Error;
+            this.fail(e);
             throw e;
         }
     }
@@ -107,11 +100,6 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
         this.usage.output += message.usage.output_tokens;
     }
 
-    onInit() {
-        const text = this.agent.toKickoff(this.initialMessage);
-
-        this.journal.push({ role: 'user', content: [{ type: 'text', text }] });
-    }
 
     createMessage() {
         return this.agent.createMessage(this.journal);
@@ -133,6 +121,8 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
         console.log(
             `Tokens — input: ${this.usage.input}, output: ${this.usage.output}, total: ${this.usage.input + this.usage.output}`,
         );
+
+        this.complete(response);
     }
 
     isEndTurn(response: Message) {
