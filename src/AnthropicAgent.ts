@@ -1,6 +1,6 @@
-import type { Message, MessageParam, Tool } from '@anthropic-ai/sdk/resources';
+import type { MessageCreateParamsNonStreaming, MessageParam, Tool } from '@anthropic-ai/sdk/resources';
 import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
-import { AgentDefinition } from './Definitions';
+import { AgentDefinition, AgentToolDefinition } from './Definitions';
 
 export class AnthropicAgent {
     name: string;
@@ -41,10 +41,9 @@ export class AnthropicAgent {
         return this.description ? `Your role: ${this.description}\n\n${initialMessage}` : initialMessage;
     }
 
-    createMessage(messages: MessageParam[]): Message {
+    createMessage(messages: MessageParam[]): MessageCreateParamsNonStreaming {
         return {
             model: this.model,
-            // @ts-ignore
             max_tokens: this.maxTokens,
             system: this.prompt,
             tools: this.tools,
@@ -53,8 +52,8 @@ export class AnthropicAgent {
     }
 }
 
-function toAnthropicTools(agentTools: any, mcpTools: McpTool[]): Tool[] {
-    const allowed = new Set(agentTools[0].actions);
+function toAnthropicTools(agentTools: AgentToolDefinition[], mcpTools: McpTool[]): Tool[] {
+    const allowed = new Set(agentTools.flatMap((entry) => entry.actions));
 
     return mcpTools
         .filter((t) => allowed.has(t.name))

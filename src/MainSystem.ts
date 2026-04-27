@@ -1,30 +1,39 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { setTimeout } from 'timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
 import { ContentBlockParam, Message, MessageParam, ToolUseBlock } from '@anthropic-ai/sdk/resources.js';
-import { CallModel, CallTool } from './SystemCall';
+import { CallModel, CallTool } from './Calls';
 import { SystemCall } from './core/SystemCall';
 import { System } from './core/System';
 import { Task } from './core/Task';
 import { doNothing } from './utils';
+import { Env } from './config/env';
 
 export interface SystemResources {
     mcp: Client;
     anthropic: Anthropic;
+    tools: McpTool[];
+    subTasks?: (name: string, parameters: Record<string, string>) => Task;
+    env: Env;
 }
 
 export class MainSystem extends System {
-    private anthropic;
-    private mcp;
-
+    private resources: SystemResources;
     private constructor(resources: SystemResources) {
         super();
-        this.mcp = resources.mcp;
-        this.anthropic = resources.anthropic;
+
+        this.resources = resources;
     }
+
     static run(resources: SystemResources, initialTasks: Task[]) {
         const system = new MainSystem(resources);
 
         return system.run(initialTasks);
+    }
+
+    protected async onLoopEnd(): Promise<void> {
+        await setTimeout(this.resources.env.safetyNetDelayMs);
     }
 
     protected async onCall(call: SystemCall): Promise<any> {
@@ -46,10 +55,8 @@ export class MainSystem extends System {
     }
 
     protected async callModel(call: CallModel): Promise<Message> {
-        const stream = this.anthropic.messages.stream(call.message);
-
+        const stream = this.resources.anthropic.messages.stream(call.message);
         stream.on('text', (text: string) => process.stdout.write(text));
-
         return stream.finalMessage();
     }
 
@@ -66,13 +73,21 @@ export class MainSystem extends System {
 
             let content: string;
             try {
-                const result = await this.mcp.callTool({
-                    name: toolBlock.name,
-                    arguments: toolBlock.input as Record<string, unknown>,
-                });
-                content = JSON.stringify(result.content);
+                if (this.isSpawnAgent(toolBlock)) {
+                    const result = await this.spawnAgent(toolBlock.input as Record<string, unknown>);
+
+                    content = JSON.stringify(result);
+                } else {
+                    const result = await this.resources.mcp.callTool({
+                        name: toolBlock.name,
+                        arguments: toolBlock.input as Record<string, unknown>,
+                    });
+
+                    content = JSON.stringify(result.content);
+                }
             } catch (err) {
                 console.error(`[tool error] ${toolBlock.name}:`, err);
+
                 content = JSON.stringify({ error: String(err) });
             }
 
@@ -84,5 +99,24 @@ export class MainSystem extends System {
         }
 
         return results;
+    }
+
+    private isSpawnAgent(toolBlock: ToolUseBlock): boolean {
+        return toolBlock.name === this.resources.env.builtInTools.spawnAgent.name;
+    }
+
+    private async spawnAgent(input: Record<string, unknown>): Promise<unknown> {
+        const agentName = input['agent'] as string;
+        const parameters = (input['parameters'] ?? {}) as Record<string, string>;
+
+        if (this.resources.subTasks == null) {
+            throw new Error('Sub-tasks are not supported in this system');
+        }
+
+        this.newTask(this.resources.subTasks(agentName, parameters));
+
+        console.log(`[spawn_agent] done ← ${agentName}`);
+
+        return { ok: true, agent: agentName };
     }
 }

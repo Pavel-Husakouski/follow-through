@@ -1,6 +1,5 @@
 import { SystemCall } from './SystemCall';
-import { CallModel, CallTool } from '../SystemCall';
-import { StepByStep } from './StepByStep';
+import { CallModel, CallTool } from '../Calls';
 
 export enum TaskState {
     Idle = 'idle',
@@ -10,11 +9,11 @@ export enum TaskState {
     Error = 'error',
 }
 
-export abstract class Task<M = any> implements StepByStep {
+export abstract class Task<TRequest = any, TResponse = any> {
     private id: number = null;
     private _state: TaskState = TaskState.Idle;
     protected initialMessage = 'Execute your task.';
-    protected coroutine: Generator<SystemCall, SystemCall, M> = null;
+    protected coroutine: Generator<SystemCall, void, TResponse> = null;
 
     get state(): TaskState {
         return this._state;
@@ -22,17 +21,17 @@ export abstract class Task<M = any> implements StepByStep {
 
     abstract onInit(): void;
 
-    abstract onResponse(message: M): void;
+    abstract onResponse(message: TResponse): void;
 
-    abstract onUsage(usage: M): void;
+    abstract onUsage(usage: TResponse): void;
 
-    *step(): Generator<SystemCall> {
+    *step(): Generator<SystemCall, void, TResponse> {
         this._state = TaskState.Running;
         this.onInit();
 
         while (true) {
             this._state = TaskState.Waiting;
-            const response: M = yield CallModel.from(this.createMessage());
+            const response: TResponse = yield CallModel.from(this.createMessage());
             this._state = TaskState.Running;
 
             this.onResponse(response);
@@ -59,17 +58,17 @@ export abstract class Task<M = any> implements StepByStep {
         }
     }
 
-    abstract onEndTurn(response: M): void;
+    abstract onEndTurn(response: TResponse): void;
 
-    abstract isEndTurn(response: M): boolean;
+    abstract isEndTurn(response: TResponse): boolean;
 
-    abstract isToolUse(response: M): boolean;
+    abstract isToolUse(response: TResponse): boolean;
 
-    abstract onToolUse(response: M, results: any): void;
+    abstract onToolUse(response: TResponse, results: any): void;
 
-    abstract createMessage(): M;
+    abstract createMessage(): TRequest;
 
-    abstract onUnexpectedResponse(response: M): never;
+    abstract onUnexpectedResponse(response: TResponse): never;
 
     start(id: number): this {
         if (this.coroutine != null) {
@@ -83,7 +82,7 @@ export abstract class Task<M = any> implements StepByStep {
         return this;
     }
 
-    next(value: M) {
+    next(value: TResponse) {
         if (this.coroutine == null) {
             throw new Error(`[${this.id}] Pipeline broke - task has not been started!`);
         }

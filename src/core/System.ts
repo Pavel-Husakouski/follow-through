@@ -1,28 +1,40 @@
-import { setTimeout } from 'timers/promises';
 import { SystemCall } from './SystemCall';
 import { Task } from './Task';
 import { isResolved } from '../utils';
 
-export abstract class System {
-    private MAX_STEPS = 100;
+export interface RunOptions {}
 
-    private resultMap = new Map<Task, Promise<any>>();
+export abstract class System {
+    private readonly MAX_STEPS = 100;
+
+    private readonly resultMap = new Map<Task, Promise<any>>();
+
+    private idCounter = 0;
+    private readonly taskList: Task<any>[] = [];
 
     protected abstract onCall(value: SystemCall): Promise<any>;
 
-    async run(initialTaskList: Task[]) {
-        let steps = 0;
-        let idCounter = 0;
+    /** Hook called at the end of every scheduler loop iteration. Override to add a delay or other side-effects. */
+    protected async onLoopEnd(): Promise<void> {}
 
-        const taskList = initialTaskList.map((t) => t.start(idCounter++));
+    newTask(task: Task) {
+        this.taskList.unshift(task.start(this.idCounter++));
+    }
+
+    async run(initialTaskList: Task[], options: RunOptions = {}) {
+        let steps = 0;
+
+        for (const task of initialTaskList) {
+            this.newTask(task);
+        }
 
         while (true) {
-            if (taskList.length === 0 && this.resultMap.size === 0) {
+            if (this.taskList.length === 0 && this.resultMap.size === 0) {
                 console.log('No tasks to run, exiting.');
                 break;
             }
 
-            const task = await this.nextTask(taskList);
+            const task = await this.nextTask(this.taskList);
 
             if (task != null) {
                 const stored = this.resultMap.get(task);
@@ -41,7 +53,7 @@ export abstract class System {
                 if (done === true) continue;
 
                 this.resultMap.set(task, this.onCall(call));
-                taskList.push(task);
+                this.taskList.push(task);
             }
 
             if (task == null) {
@@ -55,7 +67,9 @@ export abstract class System {
                 break;
             }
 
-            await setTimeout(1000);
+            // Safety net: yield control briefly to avoid a tight busy-loop
+            // while all pending tasks are still awaiting async results.
+            await this.onLoopEnd();
         }
     }
 

@@ -1,8 +1,15 @@
-import type { Message, MessageParam, TextBlock } from '@anthropic-ai/sdk/resources.js';
+import type { Message, MessageCreateParamsNonStreaming, MessageParam, TextBlock } from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
 import { Task } from './core/Task';
+import { TaskDefinition } from './Definitions';
 
-export class AnthropicTask extends Task<Message> {
+export function anthropicTask(args: TaskDefinition) {
+    const agent = AnthropicAgent.from(args.agent, args.tools, args.parameters);
+
+    return new AnthropicTask({ agent });
+}
+
+export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message> {
     private agent: AnthropicAgent;
     private usage = { input: 0, output: 0 };
     private journal: MessageParam[] = [];
