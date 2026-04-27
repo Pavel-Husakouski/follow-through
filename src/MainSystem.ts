@@ -2,13 +2,13 @@ import Anthropic from '@anthropic-ai/sdk';
 import { setTimeout } from 'timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
-import { ContentBlockParam, Message, MessageParam, ToolUseBlock } from '@anthropic-ai/sdk/resources.js';
-import { CallModel, CallTool } from './Calls';
-import { SystemCall } from './core/SystemCall';
-import { System } from './core/System';
+import { RunOptions, System } from './core/System';
 import { Task } from './core/Task';
-import { doNothing } from './utils';
 import { Env } from './config/env';
+import { doNothing, isResolved } from './utils';
+import { SystemCall } from './core/SystemCall';
+import { CallAgent, CallModel, CallTool } from './Calls';
+import { ContentBlockParam, Message } from '@anthropic-ai/sdk/resources';
 
 export interface SystemResources {
     mcp: Client;
@@ -19,7 +19,6 @@ export interface SystemResources {
 }
 
 export class MainSystem extends System {
-    private resources: SystemResources;
     private constructor(resources: SystemResources) {
         super();
 
@@ -36,6 +35,97 @@ export class MainSystem extends System {
         await setTimeout(this.resources.env.safetyNetDelayMs);
     }
 
+    protected readonly MAX_STEPS = 100;
+
+    protected readonly resultMap = new Map<Task, Promise<any>>();
+
+    protected idCounter = 0;
+    protected readonly taskList: Task<any>[] = [];
+
+    protected resources: SystemResources;
+
+    newTask(task: Task) {
+        this.taskList.unshift(task.start(this.idCounter++));
+    }
+
+    async run(initialTaskList: Task[], options: RunOptions = {}) {
+        let steps = 0;
+
+        for (const task of initialTaskList) {
+            this.newTask(task);
+        }
+
+        while (true) {
+            if (this.taskList.length === 0 && this.resultMap.size === 0) {
+                console.log('No tasks to run, exiting.');
+                break;
+            }
+
+            const task = await this.nextTask(this.taskList);
+
+            if (task != null) {
+                const stored = this.resultMap.get(task);
+                let result: any = undefined;
+
+                if (stored !== undefined) {
+                    console.assert((await isResolved(stored)) === true, 'Task result should be resolved at this point');
+
+                    result = await stored;
+
+                    this.resultMap.delete(task);
+                }
+
+                const { done, value: call } = task.next(result);
+
+                if (done === true) continue;
+
+                this.resultMap.set(task, this.onCall(call));
+                this.taskList.push(task);
+            }
+
+            if (task == null) {
+                console.log('\nStarved, no tasks to run. Waiting for new tasks...');
+            } else {
+                steps++;
+            }
+
+            if (steps >= this.MAX_STEPS) {
+                console.error(`Reached max steps (${this.MAX_STEPS}), stopping.`);
+                break;
+            }
+
+            // Safety net: yield control briefly to avoid a tight busy-loop
+            // while all pending tasks are still awaiting async results.
+            await this.onLoopEnd();
+        }
+    }
+
+    private async nextTask(taskList: Task<any>[]) {
+        for (let i = 0; i < taskList.length; i++) {
+            const task = taskList[i];
+
+            if (task.state !== 'waiting') {
+                continue;
+            }
+
+            const stored = this.resultMap.get(task);
+
+            if (stored === undefined) {
+                taskList.splice(i, 1);
+                return task;
+            }
+
+            const resolved = await isResolved(stored);
+
+            if (resolved) {
+                taskList.splice(i, 1);
+                return task;
+            }
+        }
+
+        return null;
+    }
+
     protected async onCall(call: SystemCall): Promise<any> {
         if (CallTool.isIt(call)) {
             const response = await this.callTool(call);
@@ -49,6 +139,8 @@ export class MainSystem extends System {
             doNothing();
 
             return response;
+        } else if (CallAgent.isIt(call)) {
+            return this.callAgent(call);
         }
 
         throw new Error(`Unknown system call: ${call.constructor.name}`);
@@ -60,54 +152,29 @@ export class MainSystem extends System {
         return stream.finalMessage();
     }
 
-    protected async callTool(call: CallTool): Promise<Array<ContentBlockParam>> {
-        const results: MessageParam['content'] = [];
+    protected async callTool(call: CallTool): Promise<ContentBlockParam> {
+        const block = call.message;
+        console.log(`[tool] ${block.name}`, block.input);
 
-        for (const block of call.message.content) {
-            if (block.type !== 'tool_use') {
-                continue;
-            }
-
-            const toolBlock = block as ToolUseBlock;
-            console.log(`[tool] ${toolBlock.name}`, toolBlock.input);
-
-            let content: string;
-            try {
-                if (this.isSpawnAgent(toolBlock)) {
-                    const result = await this.spawnAgent(toolBlock.input as Record<string, unknown>);
-
-                    content = JSON.stringify(result);
-                } else {
-                    const result = await this.resources.mcp.callTool({
-                        name: toolBlock.name,
-                        arguments: toolBlock.input as Record<string, unknown>,
-                    });
-
-                    content = JSON.stringify(result.content);
-                }
-            } catch (err) {
-                console.error(`[tool error] ${toolBlock.name}:`, err);
-
-                content = JSON.stringify({ error: String(err) });
-            }
-
-            results.push({
-                type: 'tool_result',
-                tool_use_id: toolBlock.id,
-                content,
+        let content: string;
+        try {
+            const result = await this.resources.mcp.callTool({
+                name: block.name,
+                arguments: block.input as Record<string, unknown>,
             });
+
+            content = JSON.stringify(result.content);
+        } catch (err) {
+            console.error(`[tool error] ${block.name}:`, err);
+
+            content = JSON.stringify({ error: String(err) });
         }
 
-        return results;
+        return { type: 'tool_result', tool_use_id: block.id, content };
     }
 
-    private isSpawnAgent(toolBlock: ToolUseBlock): boolean {
-        return toolBlock.name === this.resources.env.builtInTools.spawnAgent.name;
-    }
-
-    private async spawnAgent(input: Record<string, unknown>): Promise<unknown> {
-        const agentName = input['agent'] as string;
-        const parameters = (input['parameters'] ?? {}) as Record<string, string>;
+    protected async callAgent(call: CallAgent): Promise<ContentBlockParam> {
+        const { agentName, parameters, toolUseId } = call;
 
         if (this.resources.subTasks == null) {
             throw new Error('Sub-tasks are not supported in this system');
@@ -117,6 +184,6 @@ export class MainSystem extends System {
 
         console.log(`[spawn_agent] done ← ${agentName}`);
 
-        return { ok: true, agent: agentName };
+        return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ ok: true, agent: agentName }) };
     }
 }

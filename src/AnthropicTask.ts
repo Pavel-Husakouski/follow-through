@@ -1,13 +1,16 @@
-import type { Message, MessageCreateParamsNonStreaming, MessageParam, TextBlock } from '@anthropic-ai/sdk/resources.js';
+import type {
+    Message,
+    MessageCreateParamsNonStreaming,
+    MessageParam,
+    TextBlock,
+    ToolUseBlock
+} from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
-import { Task } from './core/Task';
+import { CallAgent, CallModel, CallTool } from './Calls';
+import { SystemCall } from './core/SystemCall';
+import { Task, TaskState } from './core/Task';
 import { TaskDefinition } from './Definitions';
-
-export function anthropicTask(args: TaskDefinition) {
-    const agent = AnthropicAgent.from(args.agent, args.tools, args.parameters);
-
-    return new AnthropicTask({ agent });
-}
+import { spawnAgent } from './config/builtins';
 
 export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message> {
     private agent: AnthropicAgent;
@@ -15,10 +18,84 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
     private journal: MessageParam[] = [];
     protected initialMessage = 'Execute your task.';
 
-    constructor(params: { agent: AnthropicAgent; initialMessage?: string }) {
+    protected id: number = null;
+    protected coroutine: Generator<SystemCall, void, Message> = null;
+
+    protected constructor(params: { agent: AnthropicAgent; initialMessage?: string }) {
         super();
         this.agent = params.agent;
         this.initialMessage = params.initialMessage ?? this.initialMessage;
+    }
+
+    static from(args: TaskDefinition) {
+        const agent = AnthropicAgent.from(args.agent, args.tools, args.parameters);
+
+        return new AnthropicTask({ agent });
+    }
+
+    *step(): Generator<SystemCall, void, Message> {
+        this._state = TaskState.Running;
+        this.onInit();
+
+        while (true) {
+            this._state = TaskState.Waiting;
+            const response: Message = yield CallModel.from(this.createMessage());
+            this._state = TaskState.Running;
+
+            this.onResponse(response);
+            this.onUsage(response);
+
+            if (this.isEndTurn(response)) {
+                this.onEndTurn(response);
+                this._state = TaskState.Done;
+
+                break;
+            }
+
+            if (this.isToolUse(response)) {
+                const calls = this.toSystemCalls(response);
+                const results: any[] = [];
+
+                for (const call of calls) {
+                    this._state = TaskState.Waiting;
+                    const result = yield call;
+                    this._state = TaskState.Running;
+
+                    results.push(result);
+                }
+
+                this.onToolUse(response, results.flat());
+
+                continue;
+            }
+
+            this.onUnexpectedResponse(response);
+        }
+    }
+
+    start(id: number): this {
+        if (this.coroutine != null) {
+            throw new Error(`[${this.id}] Pipeline broke - task has begun already!`);
+        }
+
+        this.id = id;
+        this._state = TaskState.Waiting;
+        this.coroutine = this.step();
+
+        return this;
+    }
+
+    next(value: Message) {
+        if (this.coroutine == null) {
+            throw new Error(`[${this.id}] Pipeline broke - task has not been started!`);
+        }
+
+        try {
+            return this.coroutine.next(value);
+        } catch (e) {
+            this._state = TaskState.Error;
+            throw e;
+        }
     }
 
     journalJson() {
@@ -64,6 +141,15 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
 
     isToolUse(response: Message) {
         return response.stop_reason === 'tool_use';
+    }
+
+    toSystemCalls(response: Message): SystemCall[] {
+        return response.content
+            .filter((b) => b.type === 'tool_use')
+            .map((b) => {
+                const block = b as ToolUseBlock;
+                return CallAgent.from(block, spawnAgent.name) ?? CallTool.from(block);
+            });
     }
 
     onToolUse(response: Message, results: any) {
