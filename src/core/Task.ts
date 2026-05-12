@@ -1,9 +1,11 @@
 import { SystemCall } from './SystemCall';
+import { Driver } from './Driver';
 
 export enum TaskState {
     Idle = 'idle',
     Running = 'running',
-    Waiting = 'waiting',
+    Ready = 'ready',
+    Blocked = 'blocked',
     Done = 'done',
     Error = 'error',
 }
@@ -18,6 +20,8 @@ export abstract class Task<TRequest = any, TResponse = any, TJournalEntry = any>
         this.name = name;
         this.journal = journal;
     }
+
+    abstract get driver(): Driver;
 
     get state(): TaskState {
         return this._state;

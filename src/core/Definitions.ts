@@ -19,4 +19,5 @@ export interface TaskDefinition {
     agent: AgentDefinition;
     tools: McpTool[];
     parameters: Record<string, string>;
+    journal: any[];
 }

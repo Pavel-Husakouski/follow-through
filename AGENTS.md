@@ -18,3 +18,7 @@ After every code change, update `MEMORY.md`:
 - update affected rows in the architecture table if files were added, removed, or changed in responsibility
 - bump `_Last updated_` to today's date and session number
 
+## Code
+
+- strictNullChecks is intentionally not enabled
+- doNothing() is a helper that returns `undefined` and is used to express intentional no-ops

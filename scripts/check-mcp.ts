@@ -14,6 +14,7 @@ const server = env.mcpConfig.filesystem;
 const transport = new StdioClientTransport({
   command: server.command,
   args: server.args,
+  stderr: 'pipe',
 });
 
 const client = new Client({ name: 'check', version: '1.0.0' }, { capabilities: {} });
