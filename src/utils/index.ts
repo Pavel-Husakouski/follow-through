@@ -13,13 +13,6 @@ export async function isResolved(stored: Promise<any>) {
     return result !== PENDING;
 }
 
-export function loadTask(args: { path: string; parameters: Record<string, string>; tools: McpTool[] }): TaskDefinition {
-    const agent = yaml.load(readFileSync(args.path, { encoding: 'utf8' })) as any;
-    const parameters = resolveParameters(agent.parameters, args.parameters);
-
-    return { agent, tools: args.tools, parameters };
-}
-
 export function resolveParameters(
     inputBlock: Record<string, string> | undefined,
     inputArgs: Record<string, string>,

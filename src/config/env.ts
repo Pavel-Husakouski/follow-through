@@ -4,17 +4,15 @@ import { spawnAgent } from './builtins';
 export type Env = ReturnType<typeof loadEnv>;
 
 export function loadEnv(proc = process.env) {
-    const { agentDefPath, mcpServersPath, dataPath, safetyNetDelayMs } = extractVars(proc);
+    const { agentDefPath, mcpServersPath, dataPath, noopDelay } = extractVars(proc);
     const resolveData = (x: string) => path.resolve(dataPath, x);
-    const resolveAgent = (name: string) => path.resolve(agentDefPath, `${name}.yaml`);
 
     return {
         resolveData,
-        resolveAgent,
         agentDefPath,
         mcpServersPath,
         dataPath,
-        safetyNetDelayMs,
+        noopDelay,
         mcpConfig: {
             filesystem: {
                 name: 'filesystem',
@@ -38,8 +36,7 @@ function extractVars(proc: typeof process.env) {
     const agentDefPath = proc.AGENT_DEF_PATH;
     const mcpServersPath = proc.MCP_SERVERS_PATH;
     const dataPath = proc.DATA_PATH;
-    const safetyNetDelayMs =
-        proc.SCHEDULER_SAFETY_DELAY_MS !== undefined ? parseInt(proc.SCHEDULER_SAFETY_DELAY_MS, 10) : undefined;
+    const noopDelay = proc.SCHEDULER_NOOP_DELAY !== undefined ? parseInt(proc.SCHEDULER_NOOP_DELAY) : 1000;
 
     if (!agentDefPath) {
         throw new Error('Missing env var: AGENT_DEF_PATH');
@@ -52,5 +49,5 @@ function extractVars(proc: typeof process.env) {
     if (!dataPath) {
         throw new Error('Missing env var: DATA_PATH');
     }
-    return { agentDefPath, mcpServersPath, dataPath, safetyNetDelayMs };
+    return { agentDefPath, mcpServersPath, dataPath, noopDelay };
 }

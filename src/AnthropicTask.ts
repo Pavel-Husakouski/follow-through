@@ -15,13 +15,16 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
     protected coroutine: Generator<SystemCall, void, Message> = null;
 
     protected constructor(params: { agent: AnthropicAgent; journal: MessageParam[] }) {
-        super(params.journal);
+        super(params.agent.name, params.journal);
+
         this.agent = params.agent;
     }
 
     static resume(args: TaskDefinition, journal?: MessageParam[], initialMessage = 'Execute your task.') {
         const agent = AnthropicAgent.from(args.agent, args.tools, args.parameters);
-        const resolvedJournal = journal ?? [{ role: 'user', content: [{ type: 'text', text: agent.toKickoff(initialMessage) }] }];
+        const resolvedJournal = journal ?? [
+            { role: 'user', content: [{ type: 'text', text: agent.toKickoff(initialMessage) }] },
+        ];
 
         return new AnthropicTask({ agent, journal: resolvedJournal });
     }
@@ -99,7 +102,6 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
         this.usage.input += message.usage.input_tokens;
         this.usage.output += message.usage.output_tokens;
     }
-
 
     createMessage() {
         return this.agent.createMessage(this.journal);

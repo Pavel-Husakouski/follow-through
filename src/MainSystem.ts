@@ -31,9 +31,7 @@ export class MainSystem extends System {
         return system.run(initialTasks);
     }
 
-    protected async onLoopEnd(): Promise<void> {
-        await setTimeout(this.resources.env.safetyNetDelayMs);
-    }
+    protected async onLoopEnd(): Promise<void> {}
 
     protected readonly MAX_STEPS = 100;
 
@@ -79,7 +77,9 @@ export class MainSystem extends System {
 
                 if (done === true) continue;
 
-                this.resultMap.set(task, this.onCall(call));
+                const callResult = this.onCall(call);
+
+                this.resultMap.set(task, callResult);
                 this.taskList.push(task);
             }
 
@@ -123,6 +123,8 @@ export class MainSystem extends System {
             }
         }
 
+        await setTimeout(this.resources.env.noopDelay);
+
         return null;
     }
 
@@ -148,13 +150,19 @@ export class MainSystem extends System {
 
     protected async callModel(call: CallModel): Promise<Message> {
         const stream = this.resources.anthropic.messages.stream(call.message);
-        stream.on('text', (text: string) => process.stdout.write(text));
-        return stream.finalMessage();
+        //stream.on('text', (text: string) => process.stdout.write(text));
+        return stream.finalMessage().then((message) => {
+            console.log(`[model] usage:`, { input: message.usage.input_tokens, output: message.usage.output_tokens });
+
+            return message;
+        });
     }
 
     protected async callTool(call: CallTool): Promise<ContentBlockParam> {
         const block = call.message;
-        console.log(`[tool] ${block.name}`, block.input);
+        // @ts-ignore
+        const path = block.input.path;
+        console.log(`[tool] ${block.name}`, { path });
 
         let content: string;
         try {

@@ -11,6 +11,7 @@ export interface AgentDefinition {
     model: string;
     max_tokens: number;
     tools: AgentToolDefinition[];
+    parameters: Record<string, string>;
     prompt: string;
 }
 

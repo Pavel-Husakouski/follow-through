@@ -9,11 +9,13 @@ export enum TaskState {
 }
 
 export abstract class Task<TRequest = any, TResponse = any, TJournalEntry = any> {
+    private name: string = null;
     protected _state: TaskState = TaskState.Idle;
 
     protected readonly journal: TJournalEntry[];
 
-    protected constructor(journal: TJournalEntry[] = []) {
+    protected constructor(name: string, journal: TJournalEntry[] = []) {
+        this.name = name;
         this.journal = journal;
     }
 
