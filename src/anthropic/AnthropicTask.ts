@@ -1,9 +1,6 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
-import { CallModel } from '../core/Calls';
-import { SystemCall } from '../core/SystemCall';
-import { Task, TaskState } from '../core/Task';
-import { TaskDefinition } from '../core/Definitions';
+import { AgenticTask, CallModel, SystemCall, TaskDefinition } from '../core';
 import { MessageParam } from '@anthropic-ai/sdk/resources';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
@@ -14,20 +11,14 @@ interface AnthropicTaskDefinition {
     driver: AnthropicDriver;
 }
 
-export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message, MessageParam> {
+export class AnthropicTask extends AgenticTask<MessageCreateParamsNonStreaming, Message, MessageParam> {
     readonly agent: AnthropicAgent;
-    readonly usage = { input: 0, output: 0 };
-    readonly logger: Logger;
     readonly driver: AnthropicDriver;
 
-    protected id: number = null;
-    protected coAgenticLoop: Generator<SystemCall, void, Message> = null;
-
     protected constructor(definition: AnthropicTaskDefinition, logger: Logger) {
-        super(definition.agent.name, definition.journal);
+        super(definition.agent.name, definition.journal, logger);
 
         this.agent = definition.agent;
-        this.logger = logger;
         this.driver = definition.driver;
     }
 
@@ -44,81 +35,58 @@ export class AnthropicTask extends Task<MessageCreateParamsNonStreaming, Message
         return new AnthropicTask({ agent, journal, driver }, logger);
     }
 
-    *agenticLoop(): Generator<SystemCall, void, Message> {
-        this._state = TaskState.Running;
-
-        while (true) {
-            this._state = TaskState.Blocked;
-            const message = this.driver.createMessage(this.agent, this.journal);
-            const response: Message = yield CallModel.from(this, message);
-            this._state = TaskState.Running;
-
-            this.driver.onResponse(this.journal, response);
-            this.driver.onUsage(this.usage, response);
-
-            if (this.driver.isEndTurn(response)) {
-                this.onEndTurn(response);
-                this._state = TaskState.Done;
-
-                break;
-            }
-
-            if (this.driver.isToolUse(response)) {
-                const calls = this.driver.toSystemCalls(response);
-                const results: any[] = [];
-
-                for (const call of calls) {
-                    this._state = TaskState.Blocked;
-                    const result = yield call;
-                    this._state = TaskState.Running;
-
-                    results.push(result);
-                }
-
-                this.driver.onToolUse(this.journal, response, results);
-
-                continue;
-            }
-
-            this.driver.onUnexpectedResponse(response);
-        }
+    callModel(call: CallModel) {
+        return this.driver.callModel(call);
     }
 
-    start(id: number): this {
-        if (this.coAgenticLoop != null) {
-            throw new Error(`[${this.id}] Pipeline broken - task has begun already!`);
-        }
-
-        this.id = id;
-        this._state = TaskState.Ready;
-        this.coAgenticLoop = this.agenticLoop();
-
-        return this;
+    protected isEndTurn(response: Message) {
+        return this.driver.isEndTurn(response);
     }
 
-    step(value: Message) {
-        if (this.coAgenticLoop == null) {
-            throw new Error(`[${this.id}] Pipeline broke - task has not been started!`);
-        }
-
-        try {
-            return this.coAgenticLoop.next(value);
-        } catch (e) {
-            this._state = TaskState.Error;
-            this.fail(e);
-            throw e;
-        }
+    protected onUnexpectedResponse(response: Message) {
+        this.driver.onUnexpectedResponse(response);
     }
 
-    journalJson() {
-        return JSON.stringify(this.journal, null, 2);
+    protected onToolResults(response: Message, results: any[]) {
+        this.driver.onToolResults(this.journal, results, response);
+    }
+
+    protected toSystemCalls(response: Message): SystemCall[] {
+        const calls = this.driver.toSystemCalls(response);
+        return calls;
+    }
+
+    protected isToolUse(response: Message): boolean {
+        return this.driver.isToolUse(response);
+    }
+
+    protected onModelResponse(response: Message) {
+        this.driver.onModelResponse(this.journal, response);
+
+        const usage = this.driver.getUsage(response);
+
+        this.onUsage(usage);
+    }
+
+    protected createMessage(): MessageCreateParamsNonStreaming {
+        const message = this.driver.createMessage(this.agent, this.journal);
+
+        return message;
     }
 
     onEndTurn(response: Message) {
-        const usage = this.driver.getUsage(response);
+        const usage = this.usage;
 
-        this.logger.log(`Tokens — input: ${usage.input}, output: ${usage.output}, total: ${usage.total}`);
+        this.logger.log(
+            `Tokens — input: ${usage.input}, output: ${usage.output}, total: ${usage.input + usage.output}`,
+        );
 
         this.complete(response);
+    }
+
+    private onUsage(usage: { input: number; output: number; total: number }) {
+        this.usage.input += usage.input;
+        this.usage.output += usage.output;
+        this.usage.total += usage.total;
     }
 }

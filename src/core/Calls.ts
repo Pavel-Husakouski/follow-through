@@ -1,5 +1,5 @@
 import { SystemCall } from './SystemCall';
-import { Task } from './Task';
+import { AgenticTask } from './AgenticTask';
 
 export class CallAgent extends SystemCall {
     protected constructor(
@@ -35,13 +35,13 @@ export class CallTool extends SystemCall {
 
 export class CallModel extends SystemCall {
     protected constructor(
-        readonly task: Task,
+        readonly task: AgenticTask,
         public message: any,
     ) {
         super();
     }
 
-    static from(task: Task, message: any) {
+    static from(task: AgenticTask, message: any) {
         return new CallModel(task, message);
     }
 

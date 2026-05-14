@@ -1,29 +1,27 @@
 import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
-import { Message, MessageParam, Tool, ToolUseBlock } from '@anthropic-ai/sdk/resources';
-import { SystemCall } from '../core/SystemCall';
-import { CallAgent, CallModel, CallTool } from '../core/Calls';
+import {
+    Message,
+    MessageCreateParamsNonStreaming,
+    MessageParam,
+    Tool,
+    ToolUseBlock,
+} from '@anthropic-ai/sdk/resources';
+import { AgentToolDefinition, CallAgent, CallModel, CallTool, Driver, SystemCall, TokenUsage } from '../core';
 import { spawnAgent } from '../config/builtins';
 import { AnthropicAgent } from './AnthropicAgent';
-import { AgentToolDefinition } from '../core/Definitions';
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '../utils';
-import { Driver } from '../core/Driver';
 
 export class AnthropicDriver implements Driver {
     private anthropic = new Anthropic();
 
     constructor(private logger: Logger) {}
 
-    onToolUse(journal: MessageParam[], response: Message, results: any) {
+    onToolResults(journal: MessageParam[], results: any, response: Message) {
         journal.push({ role: 'user', content: results.flat() });
     }
 
-    onUsage(usage: { input: number; output: number }, message: Message) {
-        usage.input += message.usage.input_tokens;
-        usage.output += message.usage.output_tokens;
-    }
-
-    getUsage(message: Message) {
+    getUsage(message: Message): TokenUsage {
         return {
             input: message.usage.input_tokens,
             output: message.usage.output_tokens,
@@ -31,8 +29,8 @@ export class AnthropicDriver implements Driver {
         };
     }
 
-    onResponse(journal: MessageParam[], message) {
-        journal.push({ role: 'assistant', content: message.content });
+    onModelResponse(journal: MessageParam[], response: Message) {
+        journal.push({ role: 'assistant', content: response.content });
     }
 
     onUnexpectedResponse(response: Message): never {
@@ -68,7 +66,7 @@ export class AnthropicDriver implements Driver {
         return response.stop_reason === 'tool_use';
     }
 
-    createMessage(agent: AnthropicAgent, journal: MessageParam[]) {
+    createMessage(agent: AnthropicAgent, journal: MessageParam[]): MessageCreateParamsNonStreaming {
         return {
             model: agent.model,
             max_tokens: agent.maxTokens,

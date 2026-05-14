@@ -1,7 +1,7 @@
 import { setTimeout } from 'timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
-import { Task, TaskState } from './Task';
+import { AgenticTask, TaskState } from './AgenticTask';
 import { Env } from '../config/env';
 import { isResolved, Logger, DotLogger } from '../utils';
 import { SystemCall } from './SystemCall';
@@ -10,7 +10,7 @@ import { CallAgent, CallModel, CallTool } from './Calls';
 export interface SystemResources {
     mcp: Client;
     tools: McpTool[];
-    subTasks?: (name: string, parameters: Record<string, string>) => Task;
+    subTasks?: (name: string, parameters: Record<string, string>) => AgenticTask;
     env: Env;
     logger?: Logger;
 }
@@ -21,7 +21,7 @@ export class System {
         this.logger = resources.logger ?? new DotLogger();
     }
 
-    static run(resources: SystemResources, initialTasks: Task[]) {
+    static run(resources: SystemResources, initialTasks: AgenticTask[]) {
         const system = new System(resources);
 
         return system.run(initialTasks);
@@ -31,19 +31,19 @@ export class System {
 
     protected readonly MAX_STEPS = 100;
 
-    protected readonly resultMap = new Map<Task, Promise<any>>();
+    protected readonly resultMap = new Map<AgenticTask, Promise<any>>();
 
     protected idCounter = 0;
-    protected readonly taskList: Task<any>[] = [];
+    protected readonly taskList: AgenticTask<any>[] = [];
 
     protected resources: SystemResources;
     protected readonly logger: Logger;
 
-    newTask(task: Task) {
+    newTask(task: AgenticTask) {
         this.taskList.unshift(task.start(this.idCounter++));
     }
 
-    async run(initialTaskList: Task[]) {
+    async run(initialTaskList: AgenticTask[]) {
         let steps = 0;
 
         for (const task of initialTaskList) {
@@ -97,7 +97,7 @@ export class System {
         }
     }
 
-    private async nextTask(taskList: Task<any>[]) {
+    private async nextTask(taskList: AgenticTask<any>[]) {
         for (let i = 0; i < taskList.length; i++) {
             const task = taskList[i];
 
@@ -135,7 +135,7 @@ export class System {
     }
 
     protected async callModel(call: CallModel) {
-        return call.task.driver.callModel(call);
+        return call.task.callModel(call);
     }
 
     protected async callTool(call: CallTool): Promise<any> {
