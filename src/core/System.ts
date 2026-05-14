@@ -123,18 +123,14 @@ export class System {
     }
 
     protected onSystemCall(call: SystemCall): Promise<any> {
-        if (CallTool.isIt(call)) return this.callTool(call);
-        if (CallModel.isIt(call)) return this.callModel(call as any);
-        if (CallAgent.isIt(call)) return this.callAgent(call);
-
-        throw new Error(`Unknown system call: ${call.constructor.name}`);
+        return call.execute(this);
     }
 
-    protected async callModel(call: CallModel) {
+    async callModel(call: CallModel) {
         return call.task.callModel(call);
     }
 
-    protected async callTool(call: CallTool): Promise<any> {
+    async callTool(call: CallTool): Promise<any> {
         const block = call.message;
         // @ts-ignore
         const path = block.input.path;
@@ -157,7 +153,7 @@ export class System {
         return { type: 'tool_result', tool_use_id: block.id, content };
     }
 
-    protected async callAgent(call: CallAgent): Promise<any> {
+    async callAgent(call: CallAgent): Promise<any> {
         const { agentName, parameters, toolUseId } = call;
 
         if (this.resources.subTasks == null) {

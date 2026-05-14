@@ -1,5 +1,6 @@
 import { SystemCall } from './SystemCall';
 import { AgenticTask } from './AgenticTask';
+import type { System } from './System';
 
 export class CallAgent extends SystemCall {
     protected constructor(
@@ -10,12 +11,12 @@ export class CallAgent extends SystemCall {
         super();
     }
 
-    static isIt(call: unknown): call is CallAgent {
-        return call instanceof CallAgent;
-    }
-
     static from(agentName: string, parameters: Record<string, string>, id: string) {
         return new CallAgent(agentName, parameters, id);
+    }
+
+    execute(system: System) {
+        return system.callAgent(this);
     }
 }
 
@@ -28,8 +29,8 @@ export class CallTool extends SystemCall {
         return new CallTool(message);
     }
 
-    static isIt(call: unknown): call is CallTool {
-        return call instanceof CallTool;
+    execute(system: System) {
+        return system.callTool(this);
     }
 }
 
@@ -45,7 +46,7 @@ export class CallModel extends SystemCall {
         return new CallModel(task, message);
     }
 
-    static isIt(call: unknown): call is CallModel {
-        return call instanceof CallModel;
+    execute(_system: System) {
+        return this.task.callModel(this);
     }
 }
