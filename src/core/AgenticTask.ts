@@ -12,7 +12,12 @@ export enum TaskState {
     Error = 'error',
 }
 
-export type TokenUsage = { input: number; output: number; total: number };
+export interface TokenUsage {
+    input: number;
+    output: number;
+    total: number;
+    [extra: string]: number;
+}
 
 export type StepInput<TResponse, TToolResult> = TResponse | TToolResult;
 
@@ -21,7 +26,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
     protected id: number = null;
     protected _state: TaskState = TaskState.Idle;
     protected coAgenticLoop: Generator<SystemCall, void, StepInput<TResponse, TToolResult>> = null;
-    readonly usage: TokenUsage = { input: 0, output: 0, total: 0 };
+    usage: TokenUsage = null;
     readonly logger: Logger;
 
     protected readonly journal: TJournalEntry[];
@@ -46,15 +51,12 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         this._reject = rej;
     });
 
-    protected complete(value: TResponse): void {
-        this._resolve(value);
-    }
-
     protected fail(reason: unknown): void {
         this._reject(reason);
     }
 
     *agenticLoop(): Generator<SystemCall, void, StepInput<TResponse, TToolResult>> {
+        this.onInitUsage();
         this._state = TaskState.Running;
 
         while (true) {
@@ -120,6 +122,8 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         return JSON.stringify(this.journal, null, 2);
     }
 
+    protected abstract onInitUsage(): void;
+
     protected abstract isEndTurn(response: TResponse): any;
 
     protected abstract onUnexpectedResponse(response: TResponse): void;
@@ -134,7 +138,9 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract createMessage(): TRequest;
 
-    protected abstract onEndTurn(response: TResponse): void;
+    protected onEndTurn(response: TResponse): void {
+        this._resolve(response);
+    }
 
     public abstract callModel(call: CallModel): Promise<any>;
 }

@@ -22,12 +22,25 @@ export class AnthropicDriver implements Driver {
         journal.push({ role: 'user', content: results });
     }
 
-    getUsage(message: Message): TokenUsage {
+    initialUsage(): TokenUsage {
+        return { input: 0, output: 0, total: 0 };
+    }
+
+    extractUsage(response: Message): TokenUsage {
         return {
-            input: message.usage.input_tokens,
-            output: message.usage.output_tokens,
-            total: message.usage.input_tokens + message.usage.output_tokens,
+            input: response.usage.input_tokens,
+            output: response.usage.output_tokens,
+            total: response.usage.input_tokens + response.usage.output_tokens,
         };
+    }
+
+    addUsage(acc: TokenUsage, response: Message): TokenUsage {
+        const delta = this.extractUsage(response);
+        const result: TokenUsage = { ...acc };
+        for (const key of Object.keys(delta)) {
+            result[key] = (acc[key] ?? 0) + (delta[key] ?? 0);
+        }
+        return result;
     }
 
     onModelResponse(journal: MessageParam[], response: Message) {
@@ -103,11 +116,6 @@ export class AnthropicDriver implements Driver {
     async callModel(call: CallModel) {
         const stream = this.anthropic.messages.stream(call.message);
         const message = await stream.finalMessage();
-
-        this.logger.log(`[model] usage:`, {
-            input: message.usage.input_tokens,
-            output: message.usage.output_tokens,
-        });
 
         return message;
     }

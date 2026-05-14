@@ -44,6 +44,10 @@ export class AnthropicTask extends AgenticTask<
         return this.driver.callModel(call);
     }
 
+    protected onInitUsage() {
+        this.usage = this.driver.initialUsage();
+    }
+
     protected isEndTurn(response: Message) {
         return this.driver.isEndTurn(response);
     }
@@ -67,10 +71,9 @@ export class AnthropicTask extends AgenticTask<
 
     protected onModelResponse(response: Message) {
         this.driver.onModelResponse(this.journal, response);
+        this.usage = this.driver.addUsage(this.usage, response);
 
-        const usage = this.driver.getUsage(response);
-
-        this.onUsage(usage);
+        this.logger.log(`[model] usage:`, JSON.stringify(this.driver.extractUsage(response)));
     }
 
     protected createMessage(): MessageCreateParamsNonStreaming {
@@ -80,18 +83,8 @@ export class AnthropicTask extends AgenticTask<
     }
 
     onEndTurn(response: Message) {
-        const usage = this.usage;
+        super.onEndTurn(response);
 
-        this.logger.log(
-            `Tokens — input: ${usage.input}, output: ${usage.output}, total: ${usage.input + usage.output}`,
-        );
-
-        this.complete(response);
-    }
-
-    private onUsage(usage: { input: number; output: number; total: number }) {
-        this.usage.input += usage.input;
-        this.usage.output += usage.output;
-        this.usage.total += usage.total;
+        this.logger.log('Tokens', JSON.stringify(this.usage));
     }
 }
