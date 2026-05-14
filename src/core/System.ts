@@ -122,14 +122,10 @@ export class System {
         return null;
     }
 
-    protected async onSystemCall(call: SystemCall): Promise<any> {
-        if (CallTool.isIt(call)) {
-            return this.callTool(call);
-        } else if (CallModel.isIt(call)) {
-            return this.callModel(call as any);
-        } else if (CallAgent.isIt(call)) {
-            return this.callAgent(call);
-        }
+    protected onSystemCall(call: SystemCall): Promise<any> {
+        if (CallTool.isIt(call)) return this.callTool(call);
+        if (CallModel.isIt(call)) return this.callModel(call as any);
+        if (CallAgent.isIt(call)) return this.callAgent(call);
 
         throw new Error(`Unknown system call: ${call.constructor.name}`);
     }

@@ -1,5 +1,4 @@
 import { SystemCall } from './SystemCall';
-import { Driver } from './Driver';
 import { CallModel } from './Calls';
 import { Logger } from '../utils';
 
@@ -37,8 +36,6 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         this.logger = logger;
     }
 
-    abstract get driver(): Driver;
-
     get state(): TaskState {
         return this._state;
     }
@@ -55,8 +52,11 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         this._reject(reason);
     }
 
+    protected complete(response: TResponse): void {
+        this._resolve(response);
+    }
+
     *agenticLoop(): Generator<SystemCall, void, StepInput<TResponse, TToolResult>> {
-        this.onInitUsage();
         this._state = TaskState.Running;
 
         while (true) {
@@ -68,6 +68,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
             if (this.isEndTurn(response)) {
                 this.onEndTurn(response);
+                this.complete(response);
                 this._state = TaskState.Done;
 
                 break;
@@ -118,12 +119,6 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         }
     }
 
-    journalJson() {
-        return JSON.stringify(this.journal, null, 2);
-    }
-
-    protected abstract onInitUsage(): void;
-
     protected abstract isEndTurn(response: TResponse): any;
 
     protected abstract onUnexpectedResponse(response: TResponse): void;
@@ -138,9 +133,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract createMessage(): TRequest;
 
-    protected onEndTurn(response: TResponse): void {
-        this._resolve(response);
-    }
+    protected abstract onEndTurn(response: TResponse): void;
 
     public abstract callModel(call: CallModel): Promise<any>;
 }

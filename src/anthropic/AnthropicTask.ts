@@ -25,6 +25,7 @@ export class AnthropicTask extends AgenticTask<
 
         this.agent = definition.agent;
         this.driver = definition.driver;
+        this.usage = this.driver.initialUsage();
     }
 
     static from(definition: TaskDefinition, logger: Logger) {
@@ -42,10 +43,6 @@ export class AnthropicTask extends AgenticTask<
 
     callModel(call: CallModel) {
         return this.driver.callModel(call);
-    }
-
-    protected onInitUsage() {
-        this.usage = this.driver.initialUsage();
     }
 
     protected isEndTurn(response: Message) {
@@ -73,7 +70,7 @@ export class AnthropicTask extends AgenticTask<
         this.driver.onModelResponse(this.journal, response);
         this.usage = this.driver.addUsage(this.usage, response);
 
-        this.logger.log(`[model] usage:`, JSON.stringify(this.driver.extractUsage(response)));
+        this.logger.log(`[model] usage:`, JSON.stringify(this.usage));
     }
 
     protected createMessage(): MessageCreateParamsNonStreaming {
@@ -83,8 +80,6 @@ export class AnthropicTask extends AgenticTask<
     }
 
     onEndTurn(response: Message) {
-        super.onEndTurn(response);
-
         this.logger.log('Tokens', JSON.stringify(this.usage));
     }
 }
