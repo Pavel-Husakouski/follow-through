@@ -13,13 +13,17 @@ import { AnthropicAgent } from './AnthropicAgent';
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '../utils';
 
-export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResultBlockParam> {
+export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResultBlockParam, MessageParam> {
     private anthropic = new Anthropic();
 
     constructor(private logger: Logger) {}
 
-    onToolResults(journal: MessageParam[], results: ToolResultBlockParam[], response: Message) {
-        journal.push({ role: 'user', content: results });
+    toResponseEntry(response: Message): MessageParam {
+        return { role: 'assistant', content: response.content };
+    }
+
+    toToolResultEntries(results: ToolResultBlockParam[], _response: Message): MessageParam[] {
+        return [{ role: 'user', content: results }];
     }
 
     formatToolResult(call: CallTool<ToolUseBlock>, content: unknown): ToolResultBlockParam {
@@ -114,9 +118,9 @@ export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResult
             }));
     }
 
-    toKickoff(agent: AnthropicAgent, journal: MessageParam[]): MessageParam[] {
+    toKickoff(agent: AnthropicAgent, journal: readonly MessageParam[]): MessageParam[] {
         if (journal != null && journal.length !== 0) {
-            return journal;
+            return [...journal];
         }
         const text = agent.description
             ? `Your role: ${agent.description}\n\n${agent.initialMessage}`

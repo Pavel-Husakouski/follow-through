@@ -1,7 +1,7 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
-import { AgenticTask, CallAgent, CallModel, CallTool, RawToolResult, SystemCall, TaskDefinition } from '../core';
-import { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources';
+import { AgenticTask, CallModel, RawToolResult, SystemCall, TaskDefinition } from '../core';
+import { MessageParam, ToolResultBlockParam } from '@anthropic-ai/sdk/resources';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
 
@@ -54,7 +54,7 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected onToolResults(response: Message, results: ToolResultBlockParam[]) {
-        this.driver.onToolResults(this.journal, results, response);
+        this.journal.push(...this.driver.toToolResultEntries(results, response));
     }
 
     protected toSystemCalls(response: Message): SystemCall[] {
@@ -67,7 +67,7 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected onModelResponse(response: Message) {
-        this.driver.onModelResponse(this.journal, response);
+        this.journal.push(this.driver.toResponseEntry(response));
         this.usage = this.driver.addUsage(this.usage, response);
 
         this.logger.log(`[model] usage:`, JSON.stringify(this.usage));
