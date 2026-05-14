@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-13 (session 22)_
+> _Last updated: 2026-05-14 (session 23)_
 
 ---
 
@@ -19,57 +19,66 @@ and they can spawn child agents at runtime.
 
 ```
 run.ts
-  └─ MainSystem.run(resources, [orchestratorTask])
-       └─ MainSystem  (cooperative scheduler — owns full loop)
-            ├─ task.next()  →  SystemCall (CallModel | CallTool | CallAgent)
-            ├─ onCall()     →  dispatches to callModel() / callTool() / callAgent()
-            └─ result fed back into task.next(result)
+  └─ System.run(resources, [orchestratorTask])
+       └─ System  (cooperative scheduler — owns full loop)
+            ├─ task.step(result)  →  SystemCall (CallModel | CallTool | CallAgent)
+            ├─ onSystemCall()    →  call.execute(system) — command pattern
+            └─ result fed back into task.step(result)
 
-AnthropicDriver.toSystemCalls(response)
-  └─ per tool_use block → CallAgent (spawn_agent) | CallTool (MCP)
-     AnthropicTask.agenticLoop() yields each individually, collects results, then AnthropicDriver.onToolUse()
+AnthropicDriver (implements Driver<…>)
+  └─ toSystemCalls(response) per tool_use block → CallAgent | CallTool
+     AgenticTask.agenticLoop() yields each individually, collects results
+     then driver.toToolResultEntries()
 ```
 
 ### Key layers
 
-- `src/run.ts` — Entry point. Wires env, MCP, Anthropic client, kicks off orchestrator.
-- `src/core/Task.ts` — Minimal abstract base: state enum + `_state` field + abstract `step()` + abstract `start()` + **abstract `get driver(): Driver`** (imports `Driver` from `AnthropicDriver` — cross-layer coupling). Owns a **completion deferred** (`result: Promise<TResponse>`) with protected `complete()` / `fail()` helpers. **Constructor signature: `(name: string, journal: TJournalEntry[] = [])`**; subclasses pass their name and starting history via `super(name, journal)`.
-- `src/AnthropicTask.ts` — Anthropic-specific task. Holds `id`, `coAgenticLoop`, conversation journal, usage tracking; implements `start()`, `step()`, `agenticLoop()`. Delegates all protocol-specific logic to `AnthropicDriver`. **Two static factories: `from(definition, journal?)` (optional journal, delegates to `resume`) and `resume(definition, resolvedJournal)` (required journal, builds the kickoff via `AnthropicDriver.toKickoff()`). `onInit()` is gone.**
-- `src/AnthropicDriver.ts` — **Class** (previously namespace). Owns all Anthropic protocol logic as instance methods: `onToolUse`, `onUsage`, `getUsage`, `onResponse`, `onUnexpectedResponse`, `toSystemCalls`, `isEndTurn`, `isToolUse`, `createMessage`, `toAnthropicTools`, `toKickoff`, `callModel`. Pure functions — no shared state.
-- `src/MainSystem.ts` — **Scheduler + dispatcher.** Owns `taskList`, `resultMap`, `idCounter`, `MAX_STEPS`, `run()` loop, `nextTask()`, `onLoopEnd()` hook; `callModel` → Anthropic stream; `callTool` → single MCP call (pure); `callAgent` → spawns child Task, returns `tool_result`.
-- `src/AnthropicAgent.ts` — Agent config value object. Holds `name`, `description`, `model`, `maxTokens`, `tools`, `prompt`, `initialMessage`. No longer builds `MessageCreateParams` — that is `AnthropicDriver.createMessage()`.
-- `src/Calls.ts` — Type contracts. `CallModel` / `CallTool` / `CallAgent` as typed `SystemCall` subclasses; `CallAgent.from(toolBlock, spawnAgentToolName)` returns `CallAgent | null`, encapsulating spawn_agent detection.
-- `src/Definitions.ts` — `AgentDefinition`, `TaskDefinition` interfaces (mirrors YAML schema).
-- `src/config/builtins.ts` — `spawn_agent` synthetic MCP tool injected alongside real MCP tools.
-- `src/config/env.ts` — Reads `.env`, resolves paths for agents and data files; exposes `noopDelay`.
-- `src/utils/index.ts` — `isResolved`, `resolveParameters`. Re-exports `Logger`, `DotLogger` from `./Logger`. (`doNothing` removed session 22)
-- `src/utils/Logger.ts` — `Logger` interface + `DotLogger` implementation. Owns `inDotLine` flag; `waiting()` writes a dot, `log()`/`error()` flush the dot line before output.
-- `src/mcp.ts` — Connects to MCP filesystem server, lists available tools.
+- `src/run.ts` — Entry point. Wires env, MCP, Anthropic client, defines `subTasks` factory, kicks off orchestrator via `System.run()`. Exports `loadDefinition()` helper.
+- `src/core/AgenticTask.ts` — Generic abstract base class `AgenticTask<TRequest, TResponse, TJournalEntry, TToolResult>`. Owns `TaskState` enum (`Idle`, `Running`, `Ready`, `Blocked`, `Done`, `Error`), `TokenUsage` interface, completion deferred (`result: Promise<TResponse>` with `complete()`/`fail()`), and the **full `agenticLoop()` generator** (moved up from the Anthropic layer). Constructor: `(name, journal, logger)`. Abstract methods: `classify()`, `onUnexpected()`, `onToolResults()`, `toSystemCalls()`, `onModelResponse()`, `createMessage()`, `onEndTurn()`, `toToolResult()`, `callModel()`.
+- `src/core/Driver.ts` — Generic `Driver` interface with 6 type parameters `<TRequest, TResponse, TAgent, TJournalEntry, TToolCall, TToolResult>`. Defines the protocol contract: `callModel`, `kickoff`, `createMessage`, `classify`, `toSystemCalls`, `toResponseEntry`, `toToolResultEntries`, `formatToolResult`, `formatAgentResult`, `onUnexpected`, usage helpers. Lives in `core/` — no Anthropic imports.
+- `src/core/System.ts` — Scheduler + dispatcher. Private constructor with `static run()` factory. Owns `taskList`, `resultMap`, `idCounter`, `MAX_STEPS`, `run()` loop, `nextTask()`, `onLoopEnd()` hook. `onSystemCall()` uses command pattern: `call.execute(this)`. `callModel()` delegates to `call.task.callModel(call)`. `callTool()` → single MCP call. `callAgent()` → spawns child task via `resources.subTasks` factory, awaits `subTask.result`.
+- `src/core/SystemCall.ts` — Abstract base: `abstract execute(system: System): Promise<any>`.
+- `src/core/Calls.ts` — `ToolCall extends SystemCall` (abstract `formatResult(driver, content)`). `CallAgent` holds `agentName`, `parameters`, `toolUseId`; `CallAgent.from(agentName, parameters, id)`. `CallTool<TToolCall>` holds `name`, `args`, `raw`; `CallTool.from(name, args, raw)`. `CallModel` holds `task` + `message`; executes via `task.callModel(call)`. `RawToolResult` = `{ call: ToolCall, content: unknown }`.
+- `src/core/Definitions.ts` — `AgentToolDefinition` (`{ mcp: string, actions: string[] }`), `AgentDefinition` (with `parameters: Record<string, string>`, `tools: AgentToolDefinition[]`), `TaskDefinition`.
+- `src/core/mcp.ts` — Connects to MCP filesystem server, lists available tools. Uses `stderr: 'pipe'`.
+- `src/core/index.ts` — Barrel export for all core modules.
+- `src/anthropic/AnthropicTask.ts` — Anthropic-specific task extending `AgenticTask<MessageCreateParamsNonStreaming, Message, MessageParam, ToolResultBlockParam>`. Holds `agent: AnthropicAgent` and `driver: AnthropicDriverContract`. Two static factories: `from(definition, logger)` and `resume(definition, logger)`. All abstract methods delegate to the driver.
+- `src/anthropic/AnthropicDriver.ts` — Class implementing `Driver<MessageCreateParamsNonStreaming, Message, AnthropicAgent, MessageParam, ToolUseBlock, ToolResultBlockParam>`. Owns Anthropic SDK client. Instance methods for all protocol logic. Private `createCallAgent()` encapsulates spawn_agent detection. `toAnthropicTools()` filters MCP tools by `AgentToolDefinition` actions.
+- `src/anthropic/AnthropicAgent.ts` — Agent config value object. `AnthropicAgent.from(agentDef, tools, parameters)` uses `substituteParameters()` for prompt interpolation. Holds `initialMessage` default.
+- `src/anthropic/index.ts` — Barrel export for Anthropic modules.
+- `src/config/builtins.ts` — `spawn_agent` synthetic MCP tool definition.
+- `src/config/env.ts` — Reads `.env`, resolves paths; exposes `noopDelay`, `mcpConfig`, `builtInTools`. `ServerConfig` interface.
+- `src/utils/index.ts` — Re-exports `Logger`, `DotLogger` from `./Logger`, plus `promises` and `parameters`.
+- `src/utils/Logger.ts` — `Logger` interface + `DotLogger` implementation. `waiting()` writes `.` inline, `log()`/`error()` flush dot line first.
+- `src/utils/parameters.ts` — `substituteParameters(prompt, params)` and `resolveParameters(inputBlock, inputArgs)`.
+- `src/utils/promises.ts` — `isResolved(promise)` via `Promise.race` with a sentinel symbol.
 
 ### Agent YAML files (`agents/`)
 
-Loaded at runtime, define: `name`, `description`, `model`, `max_tokens`, `prompt` (with `{{PARAM}}` interpolation), `tools` (list of MCP action names).
+Loaded at runtime: `orchestrator.yaml`, `parser.yaml`, `summarizer.yaml`, `move-files.yaml`. Each defines: `name`, `description`, `model`, `max_tokens`, `tools` (list of `{ mcp, actions }` objects), `parameters` (typed parameter declarations), `prompt` (with `{{PARAM}}` interpolation).
 
 ---
 
 ## Generator / Coroutine Model
 
-`AnthropicTask.agenticLoop()` is a JS generator: `Generator<SystemCall, void, Message>`
+`AgenticTask.agenticLoop()` is a JS generator: `Generator<SystemCall, void, StepInput<TResponse>>`
 
-`AnthropicTask.step(value)` is **not** a generator — it calls `this.coAgenticLoop.next(value)` and returns the `IteratorResult`.
+The loop lives in the base class. It calls abstract methods (`createMessage`, `classify`, `toSystemCalls`, `onModelResponse`, `onEndTurn`, `toToolResult`, `onToolResults`) which subclasses implement by delegating to their `Driver`.
+
+`AgenticTask.step(value)` calls `this.coAgenticLoop.next(value)` and returns the `IteratorResult`.
 
 ```
-step() yields CallModel  →  MainSystem dispatches to callModel()  →  feeds Message back
-step() yields CallTool   →  MainSystem dispatches to callTool()   →  single MCP call → ContentBlockParam
-step() yields CallAgent  →  MainSystem dispatches to callAgent()  →  spawns child Task → ContentBlockParam
+step() yields CallModel   →  System dispatches via call.execute(system) → task.callModel(call)
+step() yields CallTool     →  System dispatches via call.execute(system) → system.callTool()
+step() yields CallAgent    →  System dispatches via call.execute(system) → system.callAgent()
 
-AnthropicDriver.toSystemCalls() decides which per-block call type to yield.
-callTool() has zero knowledge of agents.
+Each SystemCall.execute() calls the appropriate System method.
+ToolCall.formatResult(driver, content) converts raw results back to protocol-specific types.
 ```
 
-The scheduler (`MainSystem.run`) keeps a `resultMap: Map<Task, Promise<any>>`.
+The scheduler (`System.run`) keeps a `resultMap: Map<AgenticTask, Promise<any>>`.
 Each loop iteration calls `nextTask()` to find a task whose stored promise is resolved,
-then feeds the result back via `task.next(result)`.
+then feeds the result back via `task.step(result)`.
 
 ---
 
@@ -77,23 +86,36 @@ then feeds the result back via `task.next(result)`.
 
 ### High priority
 1. ~~**`setTimeout(1000)` runs on every iteration**~~ — **Fixed (session 3)**: safety-net delay moved into `nextTask()`. When no ready task is found, `nextTask()` calls `await setTimeout(env.noopDelay)` before returning `null`. `onLoopEnd()` hook exists but is currently a no-op. `RunOptions` no longer carries a delay field.
-2. ~~**`null` type mismatches** — `Task.id: number = null` and `Task.coroutine: Generator<...> = null` need `| null` under `strictNullChecks`.~~
+2. ~~**`null` type mismatches** — `Task.id: number = null` and `Task.coroutine: Generator<...> = null` need `| null` under `strictNullChecks`.~~ Note: `strictNullChecks` is intentionally not enabled.
 
 ### Medium priority
-3. ~~**`spawnAgent` is fire-and-forget**~~ — **Fixed (session 9)**: added `result: Promise<TResponse>` deferred to `Task` base class (with protected `complete()` / `fail()` helpers); `AnthropicTask.onEndTurn` calls `complete(response)` and `step()` catch calls `fail(e)`; `MainSystem.callAgent` now `await subTask.result` before returning the `tool_result` to the parent LLM.
+3. ~~**`spawnAgent` is fire-and-forget**~~ — **Fixed (session 9)**: added `result: Promise<TResponse>` deferred to base class; `callAgent` awaits `subTask.result`.
 4. **`MAX_STEPS = 100` is global** across all concurrent tasks, not per-task. With N tasks it degrades quickly.
-5. ~~**`Waiting` state has dual meaning**~~ — **Fixed (session 20)**: Split into `Ready` (set in `start()` — task is queued with no result needed) and `Blocked` (set before every `yield` — task is waiting for an async result). `nextTask()` now uses explicit state branches instead of the `stored === undefined` disambiguation trick.
+5. ~~**`Waiting` state has dual meaning**~~ — **Fixed (session 20)**: Split into `Ready` and `Blocked`. `nextTask()` uses explicit state branches.
 
 ### Low priority
-6. ~~**`doNothing()` calls** in `MainSystem.onCall()` — dead code, leftover debug breakpoint hooks.~~ **Fixed (session 22)**: calls removed from `onCall()`, `doNothing` export removed from `utils/index.ts`.
+6. ~~**`doNothing()` calls** in `MainSystem.onCall()` — dead code.~~ **Fixed (session 22)**.
 7. **`isResolved` relies on microtask ordering** of `Promise.race` — works in V8 but is technically an implementation detail.
-8. ~~**Journal construction coupled to task lifecycle**~~ — **Fixed (session 10–12)**: `onInit()` and `initialMessage` removed from `AnthropicTask`. `from(definition, journal?)` is the primary entry point (optional journal, defaults to fresh kickoff); `resume(definition, resolvedJournal)` is the lower-level factory used internally. Kickoff construction moved to `AnthropicDriver.toKickoff()`.
-9. ~~**Starvation log is noisy**~~ — **Fixed (session 15)**: `Logger` interface + `DotLogger` added to `src/utils/Logger.ts`. `SystemResources.logger?: Logger` added; defaults to `DotLogger` in `MainSystem` constructor. All `console.log`/`console.error` in `MainSystem` replaced with `this.logger.*`; starvation branch now calls `this.logger.waiting()` which writes `.` inline.
-10. ~~**Filename typo & namespace structure**~~ — **Fixed (session 18)**: Renamed `AntropicDriver.ts` to `AnthropicDriver.ts`; converted namespace to class with all exported functions as instance methods. Removed dead code comment.
-11. ~~**Leftover commented-out line** — `AntropicDriver.ts:28` has `// process.stdout.write('\n');` — dead code.~~ **Fixed (session 18)**.
-12. ~~**`@modelcontextprotocol/server-filesystem` startup noise on stderr**~~ — **Fixed (session 19)**: Fixed by passing `stderr: 'pipe'` in `mcp.ts`.
-13. **`core/Task.ts` imports `Driver` from `AnthropicDriver.ts`** — `abstract get driver(): Driver` forces a dependency from the `core/` layer into the Anthropic protocol layer, breaking the abstraction boundary.
-14. **Comment in `MainSystem.ts`** lines 94–95 (`// Safety net: yield control briefly…`) violates the no-comments coding instruction.
+8. ~~**Journal construction coupled to task lifecycle**~~ — **Fixed (sessions 10–12)**: Kickoff construction in `Driver.kickoff()`. `from()`/`resume()` factories on `AnthropicTask`.
+9. ~~**Starvation log is noisy**~~ — **Fixed (session 15)**: `DotLogger` handles inline dot output.
+10. ~~**Filename typo & namespace structure**~~ — **Fixed (session 18)**: Renamed to `AnthropicDriver.ts`; converted to class.
+11. ~~**Leftover commented-out line**~~ — **Fixed (session 18)**.
+12. ~~**`@modelcontextprotocol/server-filesystem` startup noise on stderr**~~ — **Fixed (session 19)**: `stderr: 'pipe'` in `mcp.ts`.
+13. ~~**`core/Task.ts` imports `Driver` from `AnthropicDriver.ts`** — cross-layer coupling.~~ **Fixed (sessions 22–23)**: `Driver` is now a generic interface in `src/core/Driver.ts` with no Anthropic imports. `AgenticTask` has no direct dependency on the Anthropic layer.
+14. **Comment in `System.ts`** lines 118–120 (`// Safety net: yield control briefly…`) violates the no-comments coding instruction.
+
+---
+
+## Major Refactors (sessions 22–23)
+
+- **`Task` → `AgenticTask`**: Renamed class and file. Now fully generic with 4 type parameters. The `agenticLoop()` generator moved up from `AnthropicTask` into the base class. Abstract template methods define the protocol-specific hooks.
+- **`MainSystem` → `System`**: Renamed class and file. Private constructor + `static run()` factory. `onCall()` replaced by command pattern (`call.execute(this)` in `onSystemCall()`). `callModel()` delegates to `call.task.callModel(call)`.
+- **`Driver` extracted to `core/Driver.ts`**: No longer an abstract getter on `Task`. Now a standalone generic interface with methods for the full protocol lifecycle (kickoff, createMessage, classify, toSystemCalls, formatToolResult, formatAgentResult, usage tracking, journal entries).
+- **`SystemCall` → command pattern**: Each `SystemCall` subclass implements `execute(system)` and calls the corresponding `System` method. `ToolCall` adds `formatResult(driver, content)`.
+- **`Calls.ts` restructured**: `CallAgent.from()` takes plain `(agentName, parameters, id)` instead of a `ToolUseBlock`. Spawn-agent detection moved to `AnthropicDriver.createCallAgent()`. `CallTool` became generic `CallTool<TToolCall>`. `RawToolResult` type added.
+- **`Definitions.ts` updated**: `AgentToolDefinition` type added (`{ mcp, actions }`). `AgentDefinition.tools` changed from `string[]` to `AgentToolDefinition[]`. `AgentDefinition.parameters` added.
+- **`parameters.ts` extracted**: `substituteParameters` and `resolveParameters` split into `src/utils/parameters.ts`.
+- **`subTasks` factory on `SystemResources`**: Task spawning logic moved from `System` internals to a `subTasks` factory function passed via resources.
 
 ---
 
@@ -101,32 +123,37 @@ then feeds the result back via `task.next(result)`.
 
 ```
 run.ts
-  loadTask(orchestrator.yaml)  →  AnthropicTask
-  MainSystem.run([orchestratorTask])
+  loadDefinition(orchestrator.yaml)  →  TaskDefinition
+  AnthropicTask.from(definition, logger)
+    AnthropicDriver.kickoff(agent, [])  →  initial journal
+  System.run(resources, [orchestratorTask])
     System.run loop:
-      task.next(undefined)          ← first call, no result yet
-        step(): journal already contains kickoff (built in from() via AnthropicDriver.toKickoff())
-        yield CallModel.from(AnthropicDriver.createMessage())
-      MainSystem.onCall(CallModel)
-        anthropic.messages.stream(...)  →  Message
-      task.next(message)
-        step(): AnthropicDriver.onResponse() → journal.push(assistant msg)
-        if tool_use: AnthropicDriver.toSystemCalls() → [CallTool, CallAgent, ...]
-          yield each call individually, collect ContentBlockParam results
-      MainSystem.onCall(CallTool)  →  mcp.callTool(...)  →  ContentBlockParam
-      MainSystem.onCall(CallAgent) →  newTask(child)     →  ContentBlockParam
-      task.next(result) per call
-        step(): after all blocks → onToolUse() → journal.push(user tool_results)
+      task.step(undefined)          ← first call, no result yet
+        agenticLoop(): createMessage() → yield CallModel
+      call.execute(system) → task.callModel(call) → driver.callModel() → stream → Message
+      task.step(message)
+        agenticLoop(): onModelResponse() → journal.push + usage tracking
+        classify() → 'tool_use'
+        toSystemCalls() → [CallTool, CallAgent, ...]
+          yield each call, collect RawToolResult
+          toToolResult(raw) → call.formatResult(driver, content)
+        onToolResults() → journal.push(driver.toToolResultEntries())
+      call.execute(system) → system.callTool() → mcp.callTool() → RawToolResult
+      call.execute(system) → system.callAgent() → subTasks factory → newTask → await result
+      task.step(result)
         continue loop ...
-      if end_turn: onEndTurn() → print result + token usage
+      classify() → 'end_turn': onEndTurn() → log usage; complete(response)
 ```
 
 ---
 
 ## Conventions
 
-- Agent YAML files live in `agents/`, loaded via `env.resolveAgent(name)`.
+- Agent YAML files live in `agents/`, loaded via `resolveAgent(name, env.agentDefPath)`.
 - Data files (input/output) live in `data/`, accessed via `env.resolveData(path)`.
 - Tool results are always JSON-stringified before being pushed into the conversation journal.
 - `spawn_agent` is a **builtin synthetic tool** routed to `CallAgent` by `AnthropicDriver.toSystemCalls()`; never reaches `callTool()`.
 - Parameter interpolation in prompts uses `{{PARAM_NAME}}` syntax.
+- `AgentToolDefinition` maps MCP server names to action lists (e.g., `{ mcp: "filesystem", actions: ["read_file", "write_file"] }`).
+- `SystemCall` subclasses use the command pattern — each knows how to `execute(system)` itself.
+- `ToolCall.formatResult(driver, content)` converts raw tool/agent results back to protocol-specific types (e.g., `ToolResultBlockParam` for Anthropic).

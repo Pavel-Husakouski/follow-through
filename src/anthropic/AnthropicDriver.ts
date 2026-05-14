@@ -7,32 +7,39 @@ import {
     ToolResultBlockParam,
     ToolUseBlock,
 } from '@anthropic-ai/sdk/resources';
-import { AgentToolDefinition, CallAgent, CallModel, CallTool, Driver, SystemCall, TokenUsage } from '../core';
+import {
+    AgentToolDefinition,
+    CallAgent,
+    CallModel,
+    CallTool,
+    Classification,
+    Driver,
+    ToolCall,
+    TokenUsage,
+} from '../core';
 import { spawnAgent } from '../config/builtins';
 import { AnthropicAgent } from './AnthropicAgent';
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '../utils';
 
-export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResultBlockParam, MessageParam> {
+export class AnthropicDriver
+    implements
+        Driver<
+            MessageCreateParamsNonStreaming,
+            Message,
+            AnthropicAgent,
+            MessageParam,
+            ToolUseBlock,
+            ToolResultBlockParam
+        >
+{
     private anthropic = new Anthropic();
 
     constructor(private logger: Logger) {}
 
-    toResponseEntry(response: Message): MessageParam {
-        return { role: 'assistant', content: response.content };
-    }
-
-    toToolResultEntries(results: ToolResultBlockParam[], _response: Message): MessageParam[] {
-        return [{ role: 'user', content: results }];
-    }
-
-    formatToolResult(call: CallTool<ToolUseBlock>, content: unknown): ToolResultBlockParam {
-        const text = typeof content === 'string' ? content : JSON.stringify(content);
-        return { type: 'tool_result', tool_use_id: call.raw.id, content: text };
-    }
-
-    formatAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
-        return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ result: content }) };
+    async callModel(call: CallModel): Promise<Message> {
+        const stream = this.anthropic.messages.stream(call.message);
+        return stream.finalMessage();
     }
 
     initialUsage(): TokenUsage {
@@ -56,27 +63,34 @@ export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResult
         return result;
     }
 
-    onModelResponse(journal: MessageParam[], response: Message) {
-        journal.push({ role: 'assistant', content: response.content });
-    }
-
-    onUnexpectedResponse(response: Message): never {
-        throw new Error(`Unexpected stop reason: ${response.stop_reason}`);
-    }
-
-    createCallAgent(toolBlock: ToolUseBlock, spawnAgentToolName: string): CallAgent | null {
-        if (toolBlock.name !== spawnAgentToolName) {
-            return null;
+    kickoff(agent: AnthropicAgent, prior: readonly MessageParam[]): MessageParam[] {
+        if (prior != null && prior.length !== 0) {
+            return [...prior];
         }
+        const text = agent.description
+            ? `Your role: ${agent.description}\n\n${agent.initialMessage}`
+            : agent.initialMessage;
 
-        const input = toolBlock.input as Record<string, unknown>;
-        const agentName = input['agent'] as string;
-        const parameters = (input['parameters'] ?? {}) as Record<string, string>;
-
-        return CallAgent.from(agentName, parameters, toolBlock.id);
+        return [{ role: 'user', content: [{ type: 'text', text }] }];
     }
 
-    toSystemCalls(response: Message): SystemCall[] {
+    createMessage(agent: AnthropicAgent, journal: readonly MessageParam[]): MessageCreateParamsNonStreaming {
+        return {
+            model: agent.model,
+            max_tokens: agent.maxTokens,
+            system: agent.prompt,
+            tools: agent.tools,
+            messages: [...journal],
+        };
+    }
+
+    classify(response: Message): Classification {
+        if (response.stop_reason === 'end_turn') return 'end_turn';
+        if (response.stop_reason === 'tool_use') return 'tool_use';
+        return 'unexpected';
+    }
+
+    toSystemCalls(response: Message): ToolCall[] {
         return response.content
             .filter((b) => b.type === 'tool_use')
             .map((b) => {
@@ -88,22 +102,25 @@ export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResult
             });
     }
 
-    isEndTurn(response: Message) {
-        return response.stop_reason === 'end_turn';
+    toResponseEntry(response: Message): MessageParam {
+        return { role: 'assistant', content: response.content };
     }
 
-    isToolUse(response: Message) {
-        return response.stop_reason === 'tool_use';
+    toToolResultEntries(results: ToolResultBlockParam[], _response: Message): MessageParam[] {
+        return [{ role: 'user', content: results }];
     }
 
-    createMessage(agent: AnthropicAgent, journal: MessageParam[]): MessageCreateParamsNonStreaming {
-        return {
-            model: agent.model,
-            max_tokens: agent.maxTokens,
-            system: agent.prompt,
-            tools: agent.tools,
-            messages: journal,
-        };
+    formatToolResult(call: CallTool<ToolUseBlock>, content: unknown): ToolResultBlockParam {
+        const text = typeof content === 'string' ? content : JSON.stringify(content);
+        return { type: 'tool_result', tool_use_id: call.raw.id, content: text };
+    }
+
+    formatAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
+        return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ result: content }) };
+    }
+
+    onUnexpected(response: Message): never {
+        throw new Error(`Unexpected stop reason: ${response.stop_reason}`);
     }
 
     toAnthropicTools(agentTools: AgentToolDefinition[], mcpTools: McpTool[]): Tool[] {
@@ -118,21 +135,16 @@ export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResult
             }));
     }
 
-    toKickoff(agent: AnthropicAgent, journal: readonly MessageParam[]): MessageParam[] {
-        if (journal != null && journal.length !== 0) {
-            return [...journal];
+    private createCallAgent(toolBlock: ToolUseBlock, spawnAgentToolName: string): CallAgent | null {
+        if (toolBlock.name !== spawnAgentToolName) {
+            return null;
         }
-        const text = agent.description
-            ? `Your role: ${agent.description}\n\n${agent.initialMessage}`
-            : agent.initialMessage;
 
-        return [{ role: 'user', content: [{ type: 'text', text }] }];
-    }
+        const input = toolBlock.input as Record<string, unknown>;
+        const agentName = input['agent'] as string;
+        const parameters = (input['parameters'] ?? {}) as Record<string, string>;
 
-    async callModel(call: CallModel) {
-        const stream = this.anthropic.messages.stream(call.message);
-        const message = await stream.finalMessage();
-
-        return message;
+        return CallAgent.from(agentName, parameters, toolBlock.id);
     }
 }
+

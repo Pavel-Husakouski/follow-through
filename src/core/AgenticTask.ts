@@ -1,5 +1,6 @@
 import { SystemCall } from './SystemCall';
-import { CallModel, RawToolResult } from './Calls';
+import { CallModel, RawToolResult, ToolCall } from './Calls';
+import { Classification } from './Driver';
 import { Logger } from '../utils';
 
 export enum TaskState {
@@ -66,30 +67,29 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
             this._state = TaskState.Running;
             this.onModelResponse(response);
 
-            if (this.isEndTurn(response)) {
-                this.onEndTurn(response);
-                this.complete(response);
-                this._state = TaskState.Done;
+            switch (this.classify(response)) {
+                case 'end_turn':
+                    this.onEndTurn(response);
+                    this.complete(response);
+                    this._state = TaskState.Done;
+                    return;
+                case 'tool_use': {
+                    const calls = this.toSystemCalls(response);
+                    const results: TToolResult[] = [];
 
-                break;
-            }
+                    for (const call of calls) {
+                        this._state = TaskState.Blocked;
+                        const raw = (yield call) as RawToolResult;
+                        this._state = TaskState.Running;
 
-            if (this.isToolUse(response)) {
-                const calls = this.toSystemCalls(response);
-                const results: TToolResult[] = [];
-
-                for (const call of calls) {
-                    this._state = TaskState.Blocked;
-                    const raw = (yield call) as RawToolResult;
-                    this._state = TaskState.Running;
-
-                    results.push(this.toToolResult(raw));
+                        results.push(this.toToolResult(raw));
+                    }
+                    this.onToolResults(response, results);
+                    continue;
                 }
-                this.onToolResults(response, results);
-
-                continue;
+                case 'unexpected':
+                    this.onUnexpected(response);
             }
-            this.onUnexpectedResponse(response);
         }
     }
 
@@ -119,15 +119,14 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         }
     }
 
-    protected abstract isEndTurn(response: TResponse): any;
 
-    protected abstract onUnexpectedResponse(response: TResponse): void;
+    protected abstract classify(response: TResponse): Classification;
+
+    protected abstract onUnexpected(response: TResponse): void;
 
     protected abstract onToolResults(response: TResponse, results: TToolResult[]): void;
 
-    protected abstract toSystemCalls(response: TResponse): SystemCall[];
-
-    protected abstract isToolUse(response: TResponse): boolean;
+    protected abstract toSystemCalls(response: TResponse): ToolCall[];
 
     protected abstract onModelResponse(response: TResponse): void;
 

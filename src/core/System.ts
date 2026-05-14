@@ -91,8 +91,6 @@ export class System {
                 break;
             }
 
-            // Safety net: yield control briefly to avoid a tight busy-loop
-            // while all pending tasks are still awaiting async results.
             await this.onLoopEnd();
         }
     }
@@ -117,6 +115,8 @@ export class System {
             }
         }
 
+        // Safety net: yield control briefly to avoid a tight busy-loop
+        // while all pending tasks are still awaiting async results.
         await setTimeout(this.resources.env.noopDelay);
 
         return null;

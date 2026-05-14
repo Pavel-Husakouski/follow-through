@@ -1,14 +1,23 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
+import { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources';
 import { AnthropicAgent } from './AnthropicAgent';
-import { AgenticTask, CallModel, RawToolResult, SystemCall, TaskDefinition } from '../core';
-import { MessageParam, ToolResultBlockParam } from '@anthropic-ai/sdk/resources';
+import { AgenticTask, CallModel, Classification, Driver, RawToolResult, TaskDefinition, ToolCall } from '../core';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
+
+type AnthropicDriverContract = Driver<
+    MessageCreateParamsNonStreaming,
+    Message,
+    AnthropicAgent,
+    MessageParam,
+    ToolUseBlock,
+    ToolResultBlockParam
+>;
 
 interface AnthropicTaskDefinition {
     agent: AnthropicAgent;
     journal: MessageParam[];
-    driver: AnthropicDriver;
+    driver: AnthropicDriverContract;
 }
 
 export class AnthropicTask extends AgenticTask<
@@ -18,7 +27,7 @@ export class AnthropicTask extends AgenticTask<
     ToolResultBlockParam
 > {
     readonly agent: AnthropicAgent;
-    readonly driver: AnthropicDriver;
+    readonly driver: AnthropicDriverContract;
 
     protected constructor(definition: AnthropicTaskDefinition, logger: Logger) {
         super(definition.agent.name, definition.journal, logger);
@@ -36,7 +45,7 @@ export class AnthropicTask extends AgenticTask<
         const driver = new AnthropicDriver(logger);
         const tools = driver.toAnthropicTools(definition.agent.tools, definition.tools);
         const agent = AnthropicAgent.from(definition.agent, tools, definition.parameters);
-        const journal = driver.toKickoff(agent, definition.journal);
+        const journal = driver.kickoff(agent, definition.journal);
 
         return new AnthropicTask({ agent, journal, driver }, logger);
     }
@@ -45,25 +54,20 @@ export class AnthropicTask extends AgenticTask<
         return this.driver.callModel(call);
     }
 
-    protected isEndTurn(response: Message) {
-        return this.driver.isEndTurn(response);
+    protected classify(response: Message): Classification {
+        return this.driver.classify(response);
     }
 
-    protected onUnexpectedResponse(response: Message) {
-        this.driver.onUnexpectedResponse(response);
+    protected onUnexpected(response: Message) {
+        this.driver.onUnexpected(response);
     }
 
     protected onToolResults(response: Message, results: ToolResultBlockParam[]) {
         this.journal.push(...this.driver.toToolResultEntries(results, response));
     }
 
-    protected toSystemCalls(response: Message): SystemCall[] {
-        const calls = this.driver.toSystemCalls(response);
-        return calls;
-    }
-
-    protected isToolUse(response: Message): boolean {
-        return this.driver.isToolUse(response);
+    protected toSystemCalls(response: Message): ToolCall[] {
+        return this.driver.toSystemCalls(response);
     }
 
     protected onModelResponse(response: Message) {
@@ -74,12 +78,10 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected createMessage(): MessageCreateParamsNonStreaming {
-        const message = this.driver.createMessage(this.agent, this.journal);
-
-        return message;
+        return this.driver.createMessage(this.agent, this.journal);
     }
 
-    onEndTurn(response: Message) {
+    onEndTurn(_response: Message) {
         this.logger.log('Tokens', JSON.stringify(this.usage));
     }
 
@@ -87,3 +89,4 @@ export class AnthropicTask extends AgenticTask<
         return raw.call.formatResult(this.driver, raw.content) as ToolResultBlockParam;
     }
 }
+
