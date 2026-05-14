@@ -1,7 +1,7 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
-import { AgenticTask, CallModel, SystemCall, TaskDefinition } from '../core';
-import { MessageParam, ToolResultBlockParam } from '@anthropic-ai/sdk/resources';
+import { AgenticTask, CallAgent, CallModel, CallTool, RawToolResult, SystemCall, TaskDefinition } from '../core';
+import { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
 
@@ -81,5 +81,9 @@ export class AnthropicTask extends AgenticTask<
 
     onEndTurn(response: Message) {
         this.logger.log('Tokens', JSON.stringify(this.usage));
+    }
+
+    protected toToolResult(raw: RawToolResult): ToolResultBlockParam {
+        return raw.call.formatResult(this.driver, raw.content) as ToolResultBlockParam;
     }
 }

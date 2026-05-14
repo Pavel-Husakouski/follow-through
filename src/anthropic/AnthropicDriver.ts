@@ -13,13 +13,22 @@ import { AnthropicAgent } from './AnthropicAgent';
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '../utils';
 
-export class AnthropicDriver implements Driver {
+export class AnthropicDriver implements Driver<Message, ToolUseBlock, ToolResultBlockParam> {
     private anthropic = new Anthropic();
 
     constructor(private logger: Logger) {}
 
     onToolResults(journal: MessageParam[], results: ToolResultBlockParam[], response: Message) {
         journal.push({ role: 'user', content: results });
+    }
+
+    formatToolResult(call: CallTool<ToolUseBlock>, content: unknown): ToolResultBlockParam {
+        const text = typeof content === 'string' ? content : JSON.stringify(content);
+        return { type: 'tool_result', tool_use_id: call.raw.id, content: text };
+    }
+
+    formatAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
+        return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ result: content }) };
     }
 
     initialUsage(): TokenUsage {
@@ -68,7 +77,10 @@ export class AnthropicDriver implements Driver {
             .filter((b) => b.type === 'tool_use')
             .map((b) => {
                 const block = b as ToolUseBlock;
-                return this.createCallAgent(block, spawnAgent.name) ?? CallTool.from(block);
+                return (
+                    this.createCallAgent(block, spawnAgent.name) ??
+                    CallTool.from(block.name, block.input as Record<string, unknown>, block)
+                );
             });
     }
 

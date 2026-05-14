@@ -1,8 +1,18 @@
 import { SystemCall } from './SystemCall';
 import { AgenticTask } from './AgenticTask';
 import type { System } from './System';
+import type { Driver } from './Driver';
 
-export class CallAgent extends SystemCall {
+export interface RawToolResult {
+    call: ToolCall;
+    content: unknown;
+}
+
+export abstract class ToolCall extends SystemCall {
+    abstract formatResult(driver: Driver, content: unknown): unknown;
+}
+
+export class CallAgent extends ToolCall {
     protected constructor(
         public agentName: string,
         public parameters: Record<string, string>,
@@ -18,19 +28,31 @@ export class CallAgent extends SystemCall {
     execute(system: System) {
         return system.callAgent(this);
     }
+
+    formatResult(driver: Driver, content: unknown) {
+        return driver.formatAgentResult(this.toolUseId, content);
+    }
 }
 
-export class CallTool extends SystemCall {
-    protected constructor(public message: any) {
+export class CallTool<TToolCall = unknown> extends ToolCall {
+    protected constructor(
+        public readonly name: string,
+        public readonly args: Record<string, unknown>,
+        public readonly raw: TToolCall,
+    ) {
         super();
     }
 
-    static from(message: any) {
-        return new CallTool(message);
+    static from<T>(name: string, args: Record<string, unknown>, raw: T) {
+        return new CallTool<T>(name, args, raw);
     }
 
     execute(system: System) {
         return system.callTool(this);
+    }
+
+    formatResult(driver: Driver, content: unknown) {
+        return driver.formatToolResult(this, content);
     }
 }
 
