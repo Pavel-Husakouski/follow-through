@@ -4,6 +4,7 @@ import {
     MessageCreateParamsNonStreaming,
     MessageParam,
     Tool,
+    ToolResultBlockParam,
     ToolUseBlock,
 } from '@anthropic-ai/sdk/resources';
 import { AgentToolDefinition, CallAgent, CallModel, CallTool, Driver, SystemCall, TokenUsage } from '../core';
@@ -17,8 +18,8 @@ export class AnthropicDriver implements Driver {
 
     constructor(private logger: Logger) {}
 
-    onToolResults(journal: MessageParam[], results: any, response: Message) {
-        journal.push({ role: 'user', content: results.flat() });
+    onToolResults(journal: MessageParam[], results: ToolResultBlockParam[], response: Message) {
+        journal.push({ role: 'user', content: results });
     }
 
     getUsage(message: Message): TokenUsage {

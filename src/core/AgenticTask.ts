@@ -14,11 +14,13 @@ export enum TaskState {
 
 export type TokenUsage = { input: number; output: number; total: number };
 
-export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any> {
+export type StepInput<TResponse, TToolResult> = TResponse | TToolResult;
+
+export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any, TToolResult = any> {
     private name: string = null;
     protected id: number = null;
     protected _state: TaskState = TaskState.Idle;
-    protected coAgenticLoop: Generator<SystemCall, void, TResponse> = null;
+    protected coAgenticLoop: Generator<SystemCall, void, StepInput<TResponse, TToolResult>> = null;
     readonly usage: TokenUsage = { input: 0, output: 0, total: 0 };
     readonly logger: Logger;
 
@@ -52,13 +54,13 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         this._reject(reason);
     }
 
-    *agenticLoop(): Generator<SystemCall, void, TResponse> {
+    *agenticLoop(): Generator<SystemCall, void, StepInput<TResponse, TToolResult>> {
         this._state = TaskState.Running;
 
         while (true) {
             this._state = TaskState.Blocked;
             const message = this.createMessage();
-            const response: TResponse = yield CallModel.from(this, message);
+            const response = (yield CallModel.from(this, message)) as TResponse;
             this._state = TaskState.Running;
             this.onModelResponse(response);
 
@@ -71,11 +73,11 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
             if (this.isToolUse(response)) {
                 const calls = this.toSystemCalls(response);
-                const results: any[] = [];
+                const results: TToolResult[] = [];
 
                 for (const call of calls) {
                     this._state = TaskState.Blocked;
-                    const result = yield call;
+                    const result = (yield call) as TToolResult;
                     this._state = TaskState.Running;
 
                     results.push(result);
@@ -100,7 +102,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         return this;
     }
 
-    step(value: TResponse) {
+    step(value: StepInput<TResponse, TToolResult>) {
         if (this.coAgenticLoop == null) {
             throw new Error(`[${this.id}] Pipeline broken - task has not been started!`);
         }
@@ -122,7 +124,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract onUnexpectedResponse(response: TResponse): void;
 
-    protected abstract onToolResults(response: TResponse, results: any[]): void;
+    protected abstract onToolResults(response: TResponse, results: TToolResult[]): void;
 
     protected abstract toSystemCalls(response: TResponse): SystemCall[];
 

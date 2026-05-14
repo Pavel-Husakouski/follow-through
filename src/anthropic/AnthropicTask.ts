@@ -1,7 +1,7 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
 import { AnthropicAgent } from './AnthropicAgent';
 import { AgenticTask, CallModel, SystemCall, TaskDefinition } from '../core';
-import { MessageParam } from '@anthropic-ai/sdk/resources';
+import { MessageParam, ToolResultBlockParam } from '@anthropic-ai/sdk/resources';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
 
@@ -11,7 +11,12 @@ interface AnthropicTaskDefinition {
     driver: AnthropicDriver;
 }
 
-export class AnthropicTask extends AgenticTask<MessageCreateParamsNonStreaming, Message, MessageParam> {
+export class AnthropicTask extends AgenticTask<
+    MessageCreateParamsNonStreaming,
+    Message,
+    MessageParam,
+    ToolResultBlockParam
+> {
     readonly agent: AnthropicAgent;
     readonly driver: AnthropicDriver;
 
@@ -47,7 +52,7 @@ export class AnthropicTask extends AgenticTask<MessageCreateParamsNonStreaming, 
         this.driver.onUnexpectedResponse(response);
     }
 
-    protected onToolResults(response: Message, results: any[]) {
+    protected onToolResults(response: Message, results: ToolResultBlockParam[]) {
         this.driver.onToolResults(this.journal, results, response);
     }
 
