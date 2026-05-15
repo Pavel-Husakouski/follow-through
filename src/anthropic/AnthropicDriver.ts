@@ -7,16 +7,7 @@ import type {
     ToolResultBlockParam,
     ToolUseBlock,
 } from '@anthropic-ai/sdk/resources';
-import {
-    AgentToolDefinition,
-    CallAgent,
-    CallModel,
-    CallTool,
-    Classification,
-    Driver,
-    ToolCall,
-    TokenUsage,
-} from '../core';
+import { AgentToolDefinition, CallAgent, CallModel, CallTool, StopReason, Driver, ToolCall, TokenUsage } from '../core';
 import { spawnAgent } from '../config/builtins';
 import { AnthropicAgent } from './AnthropicAgent';
 import type Anthropic from '@anthropic-ai/sdk';
@@ -82,11 +73,11 @@ export class AnthropicDriver implements Driver<
         };
     }
 
-    classify(response: Message): Classification {
-        if (response.stop_reason === 'end_turn') return Classification.EndTurn;
-        if (response.stop_reason === 'tool_use') return Classification.ToolUse;
-        if (response.stop_reason === 'max_tokens') return Classification.Continue;
-        return Classification.Unexpected;
+    toStopReason(response: Message): StopReason {
+        if (response.stop_reason === 'end_turn') return StopReason.EndTurn;
+        if (response.stop_reason === 'tool_use') return StopReason.ToolUse;
+        if (response.stop_reason === 'max_tokens') return StopReason.Continue;
+        return StopReason.Unexpected;
     }
 
     toSystemCalls(response: Message): ToolCall[] {

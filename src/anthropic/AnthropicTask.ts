@@ -1,7 +1,7 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
 import { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources';
 import { AnthropicAgent } from './AnthropicAgent';
-import { AgenticTask, CallModel, Classification, Driver, RawToolResult, TaskDefinition, ToolCall } from '../core';
+import { AgenticTask, CallModel, StopReason, Driver, RawToolResult, TaskDefinition, ToolCall } from '../core';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
 
@@ -53,8 +53,8 @@ export class AnthropicTask extends AgenticTask<
         return this.driver.callModel(call);
     }
 
-    protected classify(response: Message): Classification {
-        return this.driver.classify(response);
+    protected toStopReason(response: Message): StopReason {
+        return this.driver.toStopReason(response);
     }
 
     protected onMalformedToolCall(response: Message) {

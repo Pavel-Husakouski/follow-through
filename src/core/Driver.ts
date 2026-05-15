@@ -1,7 +1,7 @@
 import { CallModel, CallTool, ToolCall } from './Calls';
 import { TokenUsage } from './AgenticTask';
 
-export enum Classification {
+export enum StopReason {
     EndTurn = 'EndTurn',
     ToolUse = 'ToolUse',
     Continue = 'Continue',
@@ -26,7 +26,7 @@ export interface Driver<
 
     kickoff(agent: TAgent, prior: readonly TJournalEntry[]): TJournalEntry[];
     createMessage(agent: TAgent, journal: readonly TJournalEntry[]): TRequest;
-    classify(response: TResponse): Classification;
+    toStopReason(response: TResponse): StopReason;
     toSystemCalls(response: TResponse): ToolCall[];
 
     toResponseEntry(response: TResponse): TJournalEntry;

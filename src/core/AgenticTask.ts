@@ -1,6 +1,6 @@
 import { SystemCall } from './SystemCall';
 import { CallModel, RawToolResult, ToolCall } from './Calls';
-import { Classification } from './Driver';
+import { StopReason } from './Driver';
 import { Logger } from '../utils';
 
 export enum TaskState {
@@ -67,14 +67,14 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
             this._state = TaskState.Running;
             this.onModelResponse(response);
 
-            const classification = this.classify(response);
-            switch (classification) {
-                case Classification.EndTurn:
+            const stopReason = this.toStopReason(response);
+            switch (stopReason) {
+                case StopReason.EndTurn:
                     this.onEndTurn(response);
                     this.complete(response);
                     this._state = TaskState.Done;
                     return;
-                case Classification.ToolUse: {
+                case StopReason.ToolUse: {
                     const calls = this.toSystemCalls(response);
                     const results: TToolResult[] = [];
 
@@ -88,25 +88,25 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
                     this.onToolResults(response, results);
                     continue;
                 }
-                case Classification.Continue:
+                case StopReason.Continue:
                     this.onContinue(response);
                     continue;
-                case Classification.Refused: {
+                case StopReason.Refused: {
                     const reason = this.onRefused(response);
                     this._state = TaskState.Error;
                     this.fail(reason);
                     return;
                 }
-                case Classification.RetryToolCall:
+                case StopReason.RetryToolCall:
                     this.onMalformedToolCall(response);
                     continue;
-                case Classification.Unexpected:
+                case StopReason.Unexpected:
                     this.onUnexpected(response);
                     this._state = TaskState.Error;
                     this.fail(new Error(`[${this.id}] Unexpected model response`));
                     return;
                 default:
-                    this.assertExhaustive(classification);
+                    this.assertExhaustive(stopReason);
             }
         }
     }
@@ -137,7 +137,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         }
     }
 
-    protected abstract classify(response: TResponse): Classification;
+    protected abstract toStopReason(response: TResponse): StopReason;
 
     protected abstract onUnexpected(response: TResponse): void;
 
