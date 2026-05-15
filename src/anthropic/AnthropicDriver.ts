@@ -1,5 +1,5 @@
 import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
-import {
+import type {
     Message,
     MessageCreateParamsNonStreaming,
     MessageParam,
@@ -19,23 +19,21 @@ import {
 } from '../core';
 import { spawnAgent } from '../config/builtins';
 import { AnthropicAgent } from './AnthropicAgent';
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '../utils';
 
-export class AnthropicDriver
-    implements
-        Driver<
-            MessageCreateParamsNonStreaming,
-            Message,
-            AnthropicAgent,
-            MessageParam,
-            ToolUseBlock,
-            ToolResultBlockParam
-        >
-{
-    private anthropic = new Anthropic();
-
-    constructor(private logger: Logger) {}
+export class AnthropicDriver implements Driver<
+    MessageCreateParamsNonStreaming,
+    Message,
+    AnthropicAgent,
+    MessageParam,
+    ToolUseBlock,
+    ToolResultBlockParam
+> {
+    constructor(
+        private anthropic: Anthropic,
+        private logger: Logger,
+    ) {}
 
     async callModel(call: CallModel): Promise<Message> {
         const stream = this.anthropic.messages.stream(call.message);
@@ -85,9 +83,10 @@ export class AnthropicDriver
     }
 
     classify(response: Message): Classification {
-        if (response.stop_reason === 'end_turn') return 'end_turn';
-        if (response.stop_reason === 'tool_use') return 'tool_use';
-        return 'unexpected';
+        if (response.stop_reason === 'end_turn') return Classification.EndTurn;
+        if (response.stop_reason === 'tool_use') return Classification.ToolUse;
+        if (response.stop_reason === 'max_tokens') return Classification.Continue;
+        return Classification.Unexpected;
     }
 
     toSystemCalls(response: Message): ToolCall[] {
@@ -119,8 +118,16 @@ export class AnthropicDriver
         return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ result: content }) };
     }
 
-    onUnexpected(response: Message): never {
-        throw new Error(`Unexpected stop reason: ${response.stop_reason}`);
+    onContinue(response: Message): void {
+        this.logger.log(`[model] truncated at max_tokens (${response.usage.output_tokens} out); continuing`);
+    }
+
+    onRefused(response: Message): Error {
+        return new Error(`Model refused to respond (stop_reason=${response.stop_reason})`);
+    }
+
+    onMalformedToolCall(response: Message): MessageParam[] {
+        throw new Error(`Anthropic does not signal malformed tool calls (stop_reason=${response.stop_reason})`);
     }
 
     toAnthropicTools(agentTools: AgentToolDefinition[], mcpTools: McpTool[]): Tool[] {
@@ -147,4 +154,3 @@ export class AnthropicDriver
         return CallAgent.from(agentName, parameters, toolBlock.id);
     }
 }
-

@@ -10,6 +10,12 @@ avoid adding comments in code files;
 instead, prefer to use proper naming, clear structure
 drop comments such as /*------------------------*/ in favor of more modular code and helper functions
 
+# Documentation
+
+- Use simple markdown files
+- use simple formatting - headings, lists
+- avoid tables and complex structures unless necessary
+
 ## Memory
 
 After every code change, update `MEMORY.md`:

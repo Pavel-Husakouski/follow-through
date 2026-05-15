@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-14 (session 23)_
+> _Last updated: 2026-05-15 (session 29)_
 
 ---
 
@@ -103,6 +103,12 @@ then feeds the result back via `task.step(result)`.
 12. ~~**`@modelcontextprotocol/server-filesystem` startup noise on stderr**~~ — **Fixed (session 19)**: `stderr: 'pipe'` in `mcp.ts`.
 13. ~~**`core/Task.ts` imports `Driver` from `AnthropicDriver.ts`** — cross-layer coupling.~~ **Fixed (sessions 22–23)**: `Driver` is now a generic interface in `src/core/Driver.ts` with no Anthropic imports. `AgenticTask` has no direct dependency on the Anthropic layer.
 14. **Comment in `System.ts`** lines 118–120 (`// Safety net: yield control briefly…`) violates the no-comments coding instruction.
+15. ~~**`Classification` is a type alias instead of an enum**~~ — **Fixed (session 24)**: Converted `type Classification = 'end_turn' | 'tool_use' | 'unexpected'` to `enum Classification { EndTurn = 'end_turn', ToolUse = 'tool_use', Unexpected = 'unexpected' }`. Updated all usages in `AgenticTask.ts` (switch cases) and `AnthropicDriver.ts` (return statements).
+16. ~~**`Unexpected` classification silently re-loops**~~ — **Fixed (session 25)**: Added explicit termination after `onUnexpected(response)` in `AgenticTask.agenticLoop` — sets `_state = Error`, calls `fail(...)`, returns. Previously the switch case had no terminator and the `while(true)` would re-call the model with an unchanged journal.
+17. ~~**`max_tokens` truncation classified as `Unexpected`**~~ — **Fixed (session 26)**: Added `Classification.Continue` enum value. `AnthropicDriver.classify` maps `stop_reason === 'max_tokens'` → `Continue`. Loop branch calls `onContinue(response)` (new abstract hook on `AgenticTask`, delegated to `Driver.onContinue`) then continues — partial response already journaled by `onModelResponse`. `AnthropicDriver.onContinue` logs the truncation event.
+18. ~~**No path for content-filter / refusal classifications**~~ — **Fixed (session 27)**: Added `Classification.Refused` enum value. New `Driver.onRefused(response): unknown` returns the failure reason; loop branch calls `onRefused`, sets `Error` state, calls `fail(reason)`, returns. `AnthropicTask.onRefused` delegates to driver; `AnthropicDriver.onRefused` logs and returns a descriptive `Error`. No `classify` change for Anthropic (API doesn't emit refusal stop reasons), but wiring is ready for OpenAI `content_filter`/`refusal` and Gemini `SAFETY`/`RECITATION`/etc.
+19. ~~**No retry path for malformed tool calls**~~ — **Fixed (session 28)**: Added `Classification.RetryToolCall` enum value. New `Driver.onMalformedToolCall(response): TJournalEntry[]` returns synthetic error entries to inject into the journal so the model gets feedback. `AgenticTask.onMalformedToolCall` abstract hook; loop branch calls hook then continues. `AnthropicTask.onMalformedToolCall` pushes returned entries; `AnthropicDriver.onMalformedToolCall` throws (API doesn't emit this). Wiring ready for Gemini `MALFORMED_FUNCTION_CALL`.
+20. ~~**`agenticLoop` switch not exhaustive**~~ — **Fixed (session 29)**: Hoisted `classify(response)` into a `classification` const and added `default: this.assertExhaustive(classification)` branch. New private helper `assertExhaustive(value: never): never` throws at runtime; TypeScript also fails compilation if any `Classification` enum value is added without a matching `case`. Verified by temporarily removing a case — TS reports `Argument of type 'Classification.X' is not assignable to parameter of type 'never'`.
 
 ---
 

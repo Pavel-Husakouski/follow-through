@@ -37,12 +37,11 @@ export class AnthropicTask extends AgenticTask<
         this.usage = this.driver.initialUsage();
     }
 
-    static from(definition: TaskDefinition, logger: Logger) {
-        return AnthropicTask.resume(definition, logger);
+    static from(definition: TaskDefinition, driver: AnthropicDriver, logger: Logger) {
+        return AnthropicTask.resume(definition, driver, logger);
     }
 
-    static resume(definition: TaskDefinition, logger: Logger) {
-        const driver = new AnthropicDriver(logger);
+    static resume(definition: TaskDefinition, driver: AnthropicDriver, logger: Logger) {
         const tools = driver.toAnthropicTools(definition.agent.tools, definition.tools);
         const agent = AnthropicAgent.from(definition.agent, tools, definition.parameters);
         const journal = driver.kickoff(agent, definition.journal);
@@ -58,8 +57,22 @@ export class AnthropicTask extends AgenticTask<
         return this.driver.classify(response);
     }
 
+    protected onMalformedToolCall(response: Message) {
+        this.journal.push(...this.driver.onMalformedToolCall(response));
+    }
+
     protected onUnexpected(response: Message) {
-        this.driver.onUnexpected(response);
+        this.logger.error('Unexpected response from model:', JSON.stringify(response));
+    }
+
+    protected onContinue(response: Message) {
+        this.driver.onContinue(response);
+    }
+
+    protected onRefused(response: Message): unknown {
+        this.logger.error('[model] refused:', JSON.stringify(response));
+
+        return this.driver.onRefused(response);
     }
 
     protected onToolResults(response: Message, results: ToolResultBlockParam[]) {
@@ -89,4 +102,3 @@ export class AnthropicTask extends AgenticTask<
         return raw.call.formatResult(this.driver, raw.content) as ToolResultBlockParam;
     }
 }
-

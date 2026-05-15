@@ -1,7 +1,14 @@
 import { CallModel, CallTool, ToolCall } from './Calls';
 import { TokenUsage } from './AgenticTask';
 
-export type Classification = 'end_turn' | 'tool_use' | 'unexpected';
+export enum Classification {
+    EndTurn = 'EndTurn',
+    ToolUse = 'ToolUse',
+    Continue = 'Continue',
+    Refused = 'Refused',
+    RetryToolCall = 'RetryToolCall',
+    Unexpected = 'Unexpected',
+}
 
 export interface Driver<
     TRequest = any,
@@ -28,5 +35,9 @@ export interface Driver<
     formatToolResult(call: CallTool<TToolCall>, content: unknown): TToolResult;
     formatAgentResult(toolUseId: string, content: unknown): TToolResult;
 
-    onUnexpected(response: TResponse): never;
+    onContinue(response: TResponse): void;
+
+    onRefused(response: TResponse): unknown;
+
+    onMalformedToolCall(response: TResponse): TJournalEntry[];
 }

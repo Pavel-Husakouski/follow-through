@@ -1,14 +1,13 @@
 import { config } from 'dotenv';
 import path from 'node:path';
-import { System } from './core/System';
+import { AgentDefinition, mcpConnect, System, TaskDefinition } from './core';
 import { loadEnv } from './config/env';
 import { DotLogger, resolveParameters } from './utils';
-import { mcpConnect } from './core/mcp';
-import { AnthropicTask } from './anthropic';
+import { AnthropicDriver, AnthropicTask } from './anthropic';
 import { readFileSync } from 'fs';
 import yaml from 'js-yaml';
-import { AgentDefinition, TaskDefinition } from './core/Definitions';
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types';
+import Anthropic from '@anthropic-ai/sdk';
 
 const __dirname = import.meta.dirname;
 
@@ -22,6 +21,7 @@ await main();
 async function main(): Promise<void> {
     const { client: mcp, tools: mcpTools } = await mcpConnect(env.mcpConfig.filesystem);
     const tools = [...mcpTools, ...Object.values(env.builtInTools)];
+    const driver = new AnthropicDriver(new Anthropic(), logger);
 
     const root = AnthropicTask.from(
         loadDefinition(
@@ -32,13 +32,14 @@ async function main(): Promise<void> {
             },
             tools,
         ),
+        driver,
         logger,
     );
 
     const subTasks = (name: string, parameters: Record<string, string>) => {
         const taskDef = loadDefinition(name, parameters, tools);
 
-        return AnthropicTask.from(taskDef, logger);
+        return AnthropicTask.from(taskDef, driver, logger);
     };
 
     await System.run({ mcp, tools, subTasks, env, logger }, [root]);

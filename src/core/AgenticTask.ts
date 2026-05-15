@@ -67,13 +67,14 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
             this._state = TaskState.Running;
             this.onModelResponse(response);
 
-            switch (this.classify(response)) {
-                case 'end_turn':
+            const classification = this.classify(response);
+            switch (classification) {
+                case Classification.EndTurn:
                     this.onEndTurn(response);
                     this.complete(response);
                     this._state = TaskState.Done;
                     return;
-                case 'tool_use': {
+                case Classification.ToolUse: {
                     const calls = this.toSystemCalls(response);
                     const results: TToolResult[] = [];
 
@@ -87,8 +88,25 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
                     this.onToolResults(response, results);
                     continue;
                 }
-                case 'unexpected':
+                case Classification.Continue:
+                    this.onContinue(response);
+                    continue;
+                case Classification.Refused: {
+                    const reason = this.onRefused(response);
+                    this._state = TaskState.Error;
+                    this.fail(reason);
+                    return;
+                }
+                case Classification.RetryToolCall:
+                    this.onMalformedToolCall(response);
+                    continue;
+                case Classification.Unexpected:
                     this.onUnexpected(response);
+                    this._state = TaskState.Error;
+                    this.fail(new Error(`[${this.id}] Unexpected model response`));
+                    return;
+                default:
+                    this.assertExhaustive(classification);
             }
         }
     }
@@ -119,10 +137,15 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
         }
     }
 
-
     protected abstract classify(response: TResponse): Classification;
 
     protected abstract onUnexpected(response: TResponse): void;
+
+    protected abstract onContinue(response: TResponse): void;
+
+    protected abstract onRefused(response: TResponse): unknown;
+
+    protected abstract onMalformedToolCall(response: TResponse): void;
 
     protected abstract onToolResults(response: TResponse, results: TToolResult[]): void;
 
@@ -137,4 +160,8 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
     protected abstract toToolResult(raw: RawToolResult): TToolResult;
 
     public abstract callModel(call: CallModel): Promise<any>;
+
+    private assertExhaustive(value: never): never {
+        throw new Error(`[${this.id}] Unhandled classification: ${String(value)}`);
+    }
 }

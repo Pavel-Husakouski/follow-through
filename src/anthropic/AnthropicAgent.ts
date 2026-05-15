@@ -1,5 +1,5 @@
 import type { Tool } from '@anthropic-ai/sdk/resources';
-import { AgentDefinition } from '../core/Definitions';
+import { AgentDefinition } from '../core';
 import { substituteParameters } from '../utils';
 
 export class AnthropicAgent {
