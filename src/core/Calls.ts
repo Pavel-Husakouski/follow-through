@@ -26,7 +26,7 @@ export class CallAgent extends ToolCall {
     }
 
     execute(system: System) {
-        return system.callAgent(this);
+        return system.resources.callAgent(this, system);
     }
 
     formatResult(driver: Driver, content: unknown) {
@@ -48,7 +48,7 @@ export class CallTool<TToolCall = unknown> extends ToolCall {
     }
 
     execute(system: System) {
-        return system.callTool(this);
+        return system.resources.callTool(this, system);
     }
 
     formatResult(driver: Driver, content: unknown) {
@@ -68,7 +68,7 @@ export class CallModel extends SystemCall {
         return new CallModel(task, message);
     }
 
-    execute(_system: System) {
-        return this.task.callModel(this);
+    execute(system: System) {
+        return system.resources.callModel(this, system);
     }
 }

@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-15 (session 29)_
+> _Last updated: 2026-05-16 (session 30)_
 
 ---
 
@@ -33,12 +33,13 @@ AnthropicDriver (implements Driver<…>)
 
 ### Key layers
 
-- `src/run.ts` — Entry point. Wires env, MCP, Anthropic client, defines `subTasks` factory, kicks off orchestrator via `System.run()`. Exports `loadDefinition()` helper.
+- `src/run.ts` — Entry point. Wires env, MCP, Anthropic client, defines `subTasks` factory inline, creates `Resources`, kicks off orchestrator via `System.run()`. Exports `loadDefinition()` helper.
+- `src/resources.ts` — `Resources` class implementing `SystemResources`. Constructor accepts `SystemResourcesInit`. Handles `callModel` (delegates to `call.task.callModel`), `callTool` (MCP dispatch with error handling), `callAgent` (constructs sub-task via `subTasks` factory, registers it with `system.newTask()`, awaits `subTask.result`). `subTasks` is a property (function) set from init args.
 - `src/core/AgenticTask.ts` — Generic abstract base class `AgenticTask<TRequest, TResponse, TJournalEntry, TToolResult>`. Owns `TaskState` enum (`Idle`, `Running`, `Ready`, `Blocked`, `Done`, `Error`), `TokenUsage` interface, completion deferred (`result: Promise<TResponse>` with `complete()`/`fail()`), and the **full `agenticLoop()` generator** (moved up from the Anthropic layer). Constructor: `(name, journal, logger)`. Abstract methods: `classify()`, `onUnexpected()`, `onToolResults()`, `toSystemCalls()`, `onModelResponse()`, `createMessage()`, `onEndTurn()`, `toToolResult()`, `callModel()`.
 - `src/core/Driver.ts` — Generic `Driver` interface with 6 type parameters `<TRequest, TResponse, TAgent, TJournalEntry, TToolCall, TToolResult>`. Defines the protocol contract: `callModel`, `kickoff`, `createMessage`, `classify`, `toSystemCalls`, `toResponseEntry`, `toToolResultEntries`, `formatToolResult`, `formatAgentResult`, `onUnexpected`, usage helpers. Lives in `core/` — no Anthropic imports.
-- `src/core/System.ts` — Scheduler + dispatcher. Private constructor with `static run()` factory. Owns `taskList`, `resultMap`, `idCounter`, `MAX_STEPS`, `run()` loop, `nextTask()`, `onLoopEnd()` hook. `onSystemCall()` uses command pattern: `call.execute(this)`. `callModel()` delegates to `call.task.callModel(call)`. `callTool()` → single MCP call. `callAgent()` → spawns child task via `resources.subTasks` factory, awaits `subTask.result`.
+- `src/core/System.ts` — Pure cooperative scheduler. Private constructor + `static run()` factory. Owns `taskList`, `resultMap`, `idCounter`, `MAX_STEPS`, `run()` loop, `nextTask()`, `onLoopEnd()` hook. `onSystemCall()` uses command pattern: `call.execute(this)`. `resources` is public to allow `Calls.ts` to access `system.resources.callXxx(call, system)`. No I/O logic — fully delegated to `SystemResources`.
 - `src/core/SystemCall.ts` — Abstract base: `abstract execute(system: System): Promise<any>`.
-- `src/core/Calls.ts` — `ToolCall extends SystemCall` (abstract `formatResult(driver, content)`). `CallAgent` holds `agentName`, `parameters`, `toolUseId`; `CallAgent.from(agentName, parameters, id)`. `CallTool<TToolCall>` holds `name`, `args`, `raw`; `CallTool.from(name, args, raw)`. `CallModel` holds `task` + `message`; executes via `task.callModel(call)`. `RawToolResult` = `{ call: ToolCall, content: unknown }`.
+- `src/core/Calls.ts` — `ToolCall extends SystemCall` (abstract `formatResult(driver, content)`). `CallAgent` holds `agentName`, `parameters`, `toolUseId`; `execute` calls `system.resources.callAgent(this, system)`. `CallTool<TToolCall>` holds `name`, `args`, `raw`; `execute` calls `system.resources.callTool(this, system)`. `CallModel` holds `task` + `message`; `execute` calls `system.resources.callModel(this, system)`. `RawToolResult` = `{ call: ToolCall, content: unknown }`.
 - `src/core/Definitions.ts` — `AgentToolDefinition` (`{ mcp: string, actions: string[] }`), `AgentDefinition` (with `parameters: Record<string, string>`, `tools: AgentToolDefinition[]`), `TaskDefinition`.
 - `src/core/mcp.ts` — Connects to MCP filesystem server, lists available tools. Uses `stderr: 'pipe'`.
 - `src/core/index.ts` — Barrel export for all core modules.
@@ -102,7 +103,7 @@ then feeds the result back via `task.step(result)`.
 11. ~~**Leftover commented-out line**~~ — **Fixed (session 18)**.
 12. ~~**`@modelcontextprotocol/server-filesystem` startup noise on stderr**~~ — **Fixed (session 19)**: `stderr: 'pipe'` in `mcp.ts`.
 13. ~~**`core/Task.ts` imports `Driver` from `AnthropicDriver.ts`** — cross-layer coupling.~~ **Fixed (sessions 22–23)**: `Driver` is now a generic interface in `src/core/Driver.ts` with no Anthropic imports. `AgenticTask` has no direct dependency on the Anthropic layer.
-14. **Comment in `System.ts`** lines 118–120 (`// Safety net: yield control briefly…`) violates the no-comments coding instruction.
+14. ~~**Comment in `System.ts`** lines 118–120~~ — **Fixed (session 30)**: comment removed.
 15. ~~**`Classification` is a type alias instead of an enum**~~ — **Fixed (session 24)**: Converted `type Classification = 'end_turn' | 'tool_use' | 'unexpected'` to `enum Classification { EndTurn = 'end_turn', ToolUse = 'tool_use', Unexpected = 'unexpected' }`. Updated all usages in `AgenticTask.ts` (switch cases) and `AnthropicDriver.ts` (return statements).
 16. ~~**`Unexpected` classification silently re-loops**~~ — **Fixed (session 25)**: Added explicit termination after `onUnexpected(response)` in `AgenticTask.agenticLoop` — sets `_state = Error`, calls `fail(...)`, returns. Previously the switch case had no terminator and the `while(true)` would re-call the model with an unchanged journal.
 17. ~~**`max_tokens` truncation classified as `Unexpected`**~~ — **Fixed (session 26)**: Added `Classification.Continue` enum value. `AnthropicDriver.classify` maps `stop_reason === 'max_tokens'` → `Continue`. Loop branch calls `onContinue(response)` (new abstract hook on `AgenticTask`, delegated to `Driver.onContinue`) then continues — partial response already journaled by `onModelResponse`. `AnthropicDriver.onContinue` logs the truncation event.
@@ -121,7 +122,7 @@ then feeds the result back via `task.step(result)`.
 - **`Calls.ts` restructured**: `CallAgent.from()` takes plain `(agentName, parameters, id)` instead of a `ToolUseBlock`. Spawn-agent detection moved to `AnthropicDriver.createCallAgent()`. `CallTool` became generic `CallTool<TToolCall>`. `RawToolResult` type added.
 - **`Definitions.ts` updated**: `AgentToolDefinition` type added (`{ mcp, actions }`). `AgentDefinition.tools` changed from `string[]` to `AgentToolDefinition[]`. `AgentDefinition.parameters` added.
 - **`parameters.ts` extracted**: `substituteParameters` and `resolveParameters` split into `src/utils/parameters.ts`.
-- **`subTasks` factory on `SystemResources`**: Task spawning logic moved from `System` internals to a `subTasks` factory function passed via resources.
+- **`Resources` extracted to `src/resources.ts`** (session 30): `callModel`, `callTool`, `callAgent` moved out of `System` into a dedicated `Resources` class. `System` is now a pure scheduler. `Calls.ts` dispatches via `system.resources.callXxx(call, system)`, passing `system` so `callAgent` can call `system.newTask()`. `SystemResources` interface updated with these three methods (all taking `system: System` as second arg). `SystemResourcesInit` helper type (omits the call methods) used in `Resources` constructor. `subTasks` is a property on `Resources`, set from init args.
 
 ---
 
