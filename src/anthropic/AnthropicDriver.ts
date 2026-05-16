@@ -27,7 +27,14 @@ export class AnthropicDriver implements Driver<
     ) {}
 
     async callModel(call: CallModel): Promise<Message> {
+        this.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(call.message, null, 2)}`);
         const stream = this.anthropic.messages.stream(call.message);
+
+        stream.on('message', (message) => {
+           this.logger.hidden(`[stream] ${JSON.stringify(message, null, 2)}`);
+        });
+
+
         return stream.finalMessage();
     }
 

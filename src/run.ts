@@ -9,6 +9,7 @@ import yaml from 'js-yaml';
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types';
 import Anthropic from '@anthropic-ai/sdk';
 import { Resources } from './resources';
+import { writeFileSync } from 'node:fs';
 
 const __dirname = import.meta.dirname;
 
@@ -46,6 +47,8 @@ async function main(): Promise<void> {
     await System.run(resources, [root]);
 
     await mcp.close();
+
+    writeFileSync(env.resolveData('output/log.txt'), logger.toString());
 }
 
 export function loadDefinition(name: string, parameters: Record<string, string>, tools: McpTool[]): TaskDefinition {

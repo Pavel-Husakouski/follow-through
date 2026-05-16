@@ -1,7 +1,7 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
 import { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources';
 import { AnthropicAgent } from './AnthropicAgent';
-import { AgenticTask, CallModel, StopReason, Driver, RawToolResult, TaskDefinition, ToolCall } from '../core';
+import { AgenticTask, StopReason, Driver, RawToolResult, TaskDefinition, ToolCall } from '../core';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
 
@@ -27,7 +27,7 @@ export class AnthropicTask extends AgenticTask<
     ToolResultBlockParam
 > {
     readonly agent: AnthropicAgent;
-    readonly driver: AnthropicDriverContract;
+    declare readonly driver: AnthropicDriverContract;
 
     protected constructor(definition: AnthropicTaskDefinition, logger: Logger) {
         super(definition.agent.name, definition.journal, logger);
@@ -47,10 +47,6 @@ export class AnthropicTask extends AgenticTask<
         const journal = driver.kickoff(agent, definition.journal);
 
         return new AnthropicTask({ agent, journal, driver }, logger);
-    }
-
-    callModel(call: CallModel) {
-        return this.driver.callModel(call);
     }
 
     protected toStopReason(response: Message): StopReason {

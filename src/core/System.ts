@@ -25,7 +25,7 @@ export type SystemResourcesInit = Omit<SystemResources, 'callModel' | 'callTool'
 export class System {
     private constructor(resources: SystemResources) {
         this.resources = resources;
-        this.logger = resources.logger ?? new DotLogger();
+        this.logger = resources.logger;
     }
 
     static run(resources: SystemResources, initialTasks: AgenticTask[]) {

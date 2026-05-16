@@ -3,6 +3,7 @@ import type {
     CallAgent,
     CallModel,
     CallTool,
+    Driver,
     RawToolResult,
     System,
     SystemResources,
@@ -30,7 +31,9 @@ export class Resources implements SystemResources {
     subTasks: (name: string, parameters: Record<string, string>) => AgenticTask;
 
     async callModel(call: CallModel, system: System): Promise<unknown> {
-        return call.task.callModel(call);
+        const driver = call.task.driver;
+
+        return driver.callModel(call);
     }
 
     async callTool(call: CallTool, system: System): Promise<RawToolResult> {

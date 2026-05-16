@@ -1,6 +1,6 @@
 import { SystemCall } from './SystemCall';
 import { CallModel, RawToolResult, ToolCall } from './Calls';
-import { StopReason } from './Driver';
+import { Driver, StopReason } from './Driver';
 import { Logger } from '../utils';
 
 export enum TaskState {
@@ -22,12 +22,13 @@ export interface TokenUsage {
 export type StepInput<TResponse> = TResponse | RawToolResult;
 
 export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any, TToolResult = any> {
-    private name: string = null;
+    name: string = null;
     protected id: number = null;
     protected _state: TaskState = TaskState.Idle;
     protected coAgenticLoop: Generator<SystemCall, void, StepInput<TResponse>> = null;
     usage: TokenUsage = null;
     readonly logger: Logger;
+    readonly driver: Driver;
 
     protected readonly journal: TJournalEntry[];
 
@@ -158,8 +159,6 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
     protected abstract onEndTurn(response: TResponse): void;
 
     protected abstract toToolResult(raw: RawToolResult): TToolResult;
-
-    public abstract callModel(call: CallModel): Promise<any>;
 
     private assertExhaustive(value: never): never {
         throw new Error(`[${this.id}] Unhandled classification: ${String(value)}`);
