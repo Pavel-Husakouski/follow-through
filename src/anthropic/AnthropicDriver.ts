@@ -50,8 +50,7 @@ export class AnthropicDriver implements Driver<
         };
     }
 
-    addUsage(acc: TokenUsage, response: Message): TokenUsage {
-        const delta = this.extractUsage(response);
+    addUsage(acc: TokenUsage, delta: TokenUsage): TokenUsage {
         const result: TokenUsage = { ...acc };
         for (const key of Object.keys(delta)) {
             result[key] = (acc[key] ?? 0) + (delta[key] ?? 0);

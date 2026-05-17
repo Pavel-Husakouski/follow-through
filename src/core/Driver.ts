@@ -22,7 +22,7 @@ export interface Driver<
 
     initialUsage(): TokenUsage;
     extractUsage(response: TResponse): TokenUsage;
-    addUsage(acc: TokenUsage, response: TResponse): TokenUsage;
+    addUsage(acc: TokenUsage, delta: TokenUsage): TokenUsage;
 
     kickoff(agent: TAgent, prior: readonly TJournalEntry[]): TJournalEntry[];
     createMessage(agent: TAgent, journal: readonly TJournalEntry[]): TRequest;

@@ -1,4 +1,5 @@
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
+import { TokenUsage } from './AgenticTask';
 
 export interface AgentToolDefinition {
     mcp: string;
