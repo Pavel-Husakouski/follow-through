@@ -33,7 +33,7 @@ async function main(): Promise<void> {
     const resources = new Resources({ mcp, tools, env, logger, subTasks });
     const root = AnthropicTask.from(
         loadDefinition(
-            'orchestrator',
+            'synthesizer',
             {
                 SOURCE_FILE: env.resolveData('input/test.md'),
                 OUTPUT_DIR: env.resolveData('output'),

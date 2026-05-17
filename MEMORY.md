@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-16 (session 30)_
+> _Last updated: 2026-05-17 (session 33)_
 
 ---
 
@@ -56,7 +56,7 @@ AnthropicDriver (implements Driver<…>)
 
 ### Agent YAML files (`agents/`)
 
-Loaded at runtime: `orchestrator.yaml`, `parser.yaml`, `summarizer.yaml`, `move-files.yaml`. Each defines: `name`, `description`, `model`, `max_tokens`, `tools` (list of `{ mcp, actions }` objects), `parameters` (typed parameter declarations), `prompt` (with `{{PARAM}}` interpolation).
+Loaded at runtime: `orchestrator.yaml`, `parser.yaml`, `summarizer.yaml`, `move-files.yaml`, `validator.yaml`, `auditor.yaml`, `audit-splitter.yaml`, `position-analyst.yaml`, `tactics-analyst.yaml`, `synthesizer.yaml`. Each defines: `name`, `description`, `model`, `max_tokens`, `tools` (list of `{ mcp, actions }` objects), `parameters` (typed parameter declarations), `prompt` (with `{{PARAM}}` interpolation). `validator.md`, `auditor.md`, `audit-splitter.md`, `position-analyst.md`, `tactics-analyst.md`, and `synthesizer.md` have been converted to `.yaml`.
 
 ---
 
@@ -110,6 +110,11 @@ then feeds the result back via `task.step(result)`.
 18. ~~**No path for content-filter / refusal classifications**~~ — **Fixed (session 27)**: Added `Classification.Refused` enum value. New `Driver.onRefused(response): unknown` returns the failure reason; loop branch calls `onRefused`, sets `Error` state, calls `fail(reason)`, returns. `AnthropicTask.onRefused` delegates to driver; `AnthropicDriver.onRefused` logs and returns a descriptive `Error`. No `classify` change for Anthropic (API doesn't emit refusal stop reasons), but wiring is ready for OpenAI `content_filter`/`refusal` and Gemini `SAFETY`/`RECITATION`/etc.
 19. ~~**No retry path for malformed tool calls**~~ — **Fixed (session 28)**: Added `Classification.RetryToolCall` enum value. New `Driver.onMalformedToolCall(response): TJournalEntry[]` returns synthetic error entries to inject into the journal so the model gets feedback. `AgenticTask.onMalformedToolCall` abstract hook; loop branch calls hook then continues. `AnthropicTask.onMalformedToolCall` pushes returned entries; `AnthropicDriver.onMalformedToolCall` throws (API doesn't emit this). Wiring ready for Gemini `MALFORMED_FUNCTION_CALL`.
 20. ~~**`agenticLoop` switch not exhaustive**~~ — **Fixed (session 29)**: Hoisted `classify(response)` into a `classification` const and added `default: this.assertExhaustive(classification)` branch. New private helper `assertExhaustive(value: never): never` throws at runtime; TypeScript also fails compilation if any `Classification` enum value is added without a matching `case`. Verified by temporarily removing a case — TS reports `Argument of type 'Classification.X' is not assignable to parameter of type 'never'`.
+21. ~~**`synthesizer.yaml` description claimed "parallel analysis" but prompt enforced sequential order**~~ — **Fixed (session 33)**: Updated description to accurately reflect sequential execution.
+22. ~~**`synthesizer.yaml` Step 1 referenced `error.md` for validator failure, but validator writes to `validation.md`**~~ — **Fixed (session 33)**: Corrected reference to `{{OUTPUT_DIR}}/validation.md`.
+23. ~~**`synthesizer.yaml` report omitted `validation.md` from the Output Files list**~~ — **Fixed (session 33)**: Added `validation.md` as the first entry.
+24. **`orchestrator.yaml` is orphaned** — duplicates a subset of the synthesizer pipeline (parse + summarize only); never referenced by any agent. Candidate for removal.
+25. **`move-files.yaml` is unused** — not referenced anywhere in the pipeline. Candidate for removal.
 
 ---
 
