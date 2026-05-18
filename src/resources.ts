@@ -1,39 +1,47 @@
-import type {
+import {
     AgenticTask,
     CallAgent,
     CallModel,
     CallTool,
-    Driver,
     RawToolResult,
     System,
     SystemResources,
     SystemResourcesInit,
 } from './core';
 import { Client } from '@modelcontextprotocol/sdk/client';
-import { Tool } from '@modelcontextprotocol/sdk/types';
 import { Logger } from './utils';
 import { Env } from './config/env';
+import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources';
+import Anthropic from '@anthropic-ai/sdk';
 
 export class Resources implements SystemResources {
     mcp: Client;
-    tools: Tool[];
     env: Env;
     logger: Logger;
+    anthropic: Anthropic;
 
     constructor(args: SystemResourcesInit) {
         this.mcp = args.mcp;
-        this.tools = args.tools;
         this.env = args.env;
         this.logger = args.logger;
         this.subTasks = args.subTasks;
+        this.anthropic = new Anthropic();
     }
 
     subTasks: (name: string, parameters: Record<string, string>) => AgenticTask;
 
-    async callModel(call: CallModel, system: System): Promise<unknown> {
-        const driver = call.task.driver;
+    async callModel(call: CallModel, system: System): Promise<Message> {
+        const message: MessageCreateParamsNonStreaming = call.message;
 
-        return driver.callModel(call);
+        this.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(message, null, 2)}`);
+
+        const stream = this.anthropic.messages.stream(message);
+
+        stream.on('message', (message) => {
+            this.logger.hidden(`[stream] ${JSON.stringify(message, null, 2)}`);
+        });
+
+        return stream.finalMessage();
     }
 
     async callTool(call: CallTool, system: System): Promise<RawToolResult> {
@@ -45,11 +53,11 @@ export class Resources implements SystemResources {
                 arguments: call.args,
             });
 
-            return { call, content: result.content };
+            return { content: result.content };
         } catch (err) {
             this.logger.error(`[tool error] ${call.name}:`, err);
 
-            return { call, content: { error: String(err) } };
+            return { content: { error: String(err) } };
         }
     }
 
@@ -67,6 +75,6 @@ export class Resources implements SystemResources {
         const result = await subTask.result;
         this.logger.log(`[spawn_agent] done ← ${agentName}`);
 
-        return { call, content: result };
+        return { content: result };
     }
 }

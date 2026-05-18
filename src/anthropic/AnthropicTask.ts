@@ -1,23 +1,14 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources.js';
-import { MessageParam, ToolResultBlockParam, ToolUseBlock } from '@anthropic-ai/sdk/resources';
-import { AnthropicAgent } from './AnthropicAgent';
-import { AgenticTask, StopReason, Driver, RawToolResult, TaskDefinition, ToolCall, TokenUsage } from '../core';
+import { MessageParam, Tool, ToolResultBlockParam } from '@anthropic-ai/sdk/resources';
+import { Agent, AgenticTask, CallAgent, CallTool, RawToolResult, StopReason, TaskDefinition, ToolCall } from '../core';
 import { Logger } from '../utils';
 import { AnthropicDriver } from './AnthropicDriver';
 
-type AnthropicDriverContract = Driver<
-    MessageCreateParamsNonStreaming,
-    Message,
-    AnthropicAgent,
-    MessageParam,
-    ToolUseBlock,
-    ToolResultBlockParam
->;
-
 interface AnthropicTaskDefinition {
-    agent: AnthropicAgent;
+    agent: Agent;
     journal: MessageParam[];
-    driver: AnthropicDriverContract;
+    driver: AnthropicDriver;
+    tools: Tool[];
 }
 
 export class AnthropicTask extends AgenticTask<
@@ -26,14 +17,16 @@ export class AnthropicTask extends AgenticTask<
     MessageParam,
     ToolResultBlockParam
 > {
-    readonly agent: AnthropicAgent;
-    declare readonly driver: AnthropicDriverContract;
+    readonly agent: Agent;
+    readonly driver: AnthropicDriver;
+    tools: Tool[];
 
     protected constructor(definition: AnthropicTaskDefinition, logger: Logger) {
         super(definition.agent.name, definition.journal, logger);
 
         this.agent = definition.agent;
         this.driver = definition.driver;
+        this.tools = definition.tools;
         this.usage = this.driver.initialUsage();
     }
 
@@ -43,10 +36,10 @@ export class AnthropicTask extends AgenticTask<
 
     static resume(definition: TaskDefinition, driver: AnthropicDriver, logger: Logger) {
         const tools = driver.toAnthropicTools(definition.agent.tools, definition.tools);
-        const agent = AnthropicAgent.from(definition.agent, tools, definition.parameters);
-        const journal = driver.kickoff(agent, definition.journal);
+        const agent = Agent.from(definition.agent, definition.values);
+        const journal = driver.journalFor(agent, definition.journal);
 
-        return new AnthropicTask({ agent, journal, driver }, logger);
+        return new AnthropicTask({ agent, journal, driver, tools }, logger);
     }
 
     protected toStopReason(response: Message): StopReason {
@@ -62,7 +55,9 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected onContinue(response: Message) {
-        this.driver.onContinue(response);
+        const usage = this.driver.extractUsage(response);
+
+        this.logger.log(`[model] truncated, continuing, usage: ${JSON.stringify(usage)}`);
     }
 
     protected onRefused(response: Message): unknown {
@@ -71,16 +66,18 @@ export class AnthropicTask extends AgenticTask<
         return this.driver.onRefused(response);
     }
 
-    protected onToolResults(response: Message, results: ToolResultBlockParam[]) {
-        this.journal.push(...this.driver.toToolResultEntries(results, response));
+    protected onToolResult(call: ToolCall, raw: RawToolResult) {
+        const result = call.fromToolResult(raw);
+
+        this.journal.push(this.driver.toToolResultEntry(result));
     }
 
-    protected toSystemCalls(response: Message): ToolCall[] {
-        return this.driver.toSystemCalls(response);
+    protected toToolCalls(response: Message): ToolCall[] {
+        return this.driver.toToolCalls(this, response);
     }
 
     protected onModelResponse(response: Message) {
-        this.journal.push(this.driver.toResponseEntry(response));
+        this.journal.push(this.driver.toModelResponseEntry(response));
         const deltaUsage = this.driver.extractUsage(response);
         this.usage = this.driver.addUsage(this.usage, deltaUsage);
 
@@ -88,14 +85,26 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected createMessage(): MessageCreateParamsNonStreaming {
-        return this.driver.createMessage(this.agent, this.journal);
+        return this.driver.createMessage(this, this.journal);
     }
 
     onEndTurn(_response: Message) {
         this.logger.log('Tokens', JSON.stringify(this.usage));
     }
 
-    protected toToolResult(raw: RawToolResult): ToolResultBlockParam {
-        return raw.call.formatResult(this.driver, raw.content) as ToolResultBlockParam;
+    fromToolResult(toolUseId: string, content: unknown): ToolResultBlockParam {
+        return this.driver.fromToolResult(toolUseId, content);
+    }
+
+    fromAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
+        return this.driver.fromAgentResult(toolUseId, content);
+    }
+
+    createToolCall(id: string, name: string, input: unknown): CallTool {
+        return CallTool.from(this, name, input as Record<string, unknown>, id);
+    }
+
+    createCallAgent(id: string, agentName: string, parameters: Record<string, string>): CallAgent | null {
+        return CallAgent.from(this, agentName, parameters, id);
     }
 }

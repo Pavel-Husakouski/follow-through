@@ -1,24 +1,18 @@
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
-import { TokenUsage } from './AgenticTask';
+import { Agent } from './Agent';
 
-export interface AgentToolDefinition {
-    mcp: string;
-    actions: string[];
-}
-
-export interface AgentDefinition {
-    name: string;
-    description: string;
-    model: string;
-    max_tokens: number;
-    tools: AgentToolDefinition[];
-    parameters: Record<string, string>;
-    prompt: string;
+export enum StopReason {
+    EndTurn = 'EndTurn',
+    ToolUse = 'ToolUse',
+    Continue = 'Continue',
+    Refused = 'Refused',
+    RetryToolCall = 'RetryToolCall',
+    Unexpected = 'Unexpected',
 }
 
 export interface TaskDefinition {
-    agent: AgentDefinition;
+    agent: Agent;
     tools: McpTool[];
-    parameters: Record<string, string>;
+    values: Record<string, string>;
     journal: any[];
 }

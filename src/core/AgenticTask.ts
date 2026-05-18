@@ -1,7 +1,7 @@
 import { SystemCall } from './SystemCall';
-import { CallModel, RawToolResult, ToolCall } from './Calls';
-import { Driver, StopReason } from './Driver';
+import { CallAgent, CallModel, CallTool, RawToolResult, ToolCall } from './Calls';
 import { Logger } from '../utils';
+import { StopReason } from './Definitions';
 
 export enum TaskState {
     Idle = 'idle',
@@ -28,7 +28,6 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
     protected coAgenticLoop: Generator<SystemCall, void, StepInput<TResponse>> = null;
     usage: TokenUsage = null;
     readonly logger: Logger;
-    readonly driver: Driver;
 
     protected readonly journal: TJournalEntry[];
 
@@ -76,17 +75,15 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
                     this._state = TaskState.Done;
                     return;
                 case StopReason.ToolUse: {
-                    const calls = this.toSystemCalls(response);
-                    const results: TToolResult[] = [];
+                    const calls = this.toToolCalls(response);
 
                     for (const call of calls) {
                         this._state = TaskState.Blocked;
                         const raw = (yield call) as RawToolResult;
                         this._state = TaskState.Running;
 
-                        results.push(this.toToolResult(raw));
+                        this.onToolResult(call, raw);
                     }
-                    this.onToolResults(response, results);
                     continue;
                 }
                 case StopReason.Continue:
@@ -148,9 +145,9 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract onMalformedToolCall(response: TResponse): void;
 
-    protected abstract onToolResults(response: TResponse, results: TToolResult[]): void;
+    protected abstract onToolResult(call: ToolCall, result: RawToolResult): void;
 
-    protected abstract toSystemCalls(response: TResponse): ToolCall[];
+    protected abstract toToolCalls(response: TResponse): ToolCall[];
 
     protected abstract onModelResponse(response: TResponse): void;
 
@@ -158,9 +155,15 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract onEndTurn(response: TResponse): void;
 
-    protected abstract toToolResult(raw: RawToolResult): TToolResult;
-
     private assertExhaustive(value: never): never {
         throw new Error(`[${this.id}] Unhandled classification: ${String(value)}`);
     }
+
+    abstract fromAgentResult(toolUseId: string, content: unknown): any;
+
+    abstract fromToolResult(toolUseId: string, content: unknown): any;
+
+    abstract createCallAgent(id: string, agentName: string, parameters: Record<string, string>): CallAgent;
+
+    abstract createToolCall(id: string, name: string, input: unknown): CallTool;
 }

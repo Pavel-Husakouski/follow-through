@@ -2,7 +2,7 @@ name: position-analyst
 description: Analyzes a provided parsed discussion transcript and maps the position, stance, and core claims of each participant.
 
 model: claude-haiku-4-5-20251001
-max_tokens: 50000
+maxTokens: 50000
 
 tools:
   - mcp: filesystem

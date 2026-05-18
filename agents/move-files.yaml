@@ -2,7 +2,7 @@ name: move-files
 description: Lists files in input_dir and moves each one to output_dir
 
 model: claude-haiku-4-5-20251001
-max_tokens: 1024
+maxTokens: 1024
 
 tools:
   - mcp: filesystem

@@ -2,7 +2,7 @@ name: summarizer
 description: Writes a brief summary of the discussion topic, direction, character, and general idea to summary.md.
 
 model: claude-haiku-4-5-20251001
-max_tokens: 50000
+maxTokens: 50000
 
 tools:
   - mcp: filesystem

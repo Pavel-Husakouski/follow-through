@@ -1,13 +1,12 @@
 import { config } from 'dotenv';
 import path from 'node:path';
-import { AgentDefinition, AgenticTask, mcpConnect, System, TaskDefinition } from './core';
+import { Agent, AgenticTask, mcpConnect, System, TaskDefinition } from './core';
 import { loadEnv } from './config/env';
-import { DotLogger, resolveParameters } from './utils';
+import { DotLogger } from './utils';
 import { AnthropicDriver, AnthropicTask } from './anthropic';
 import { readFileSync } from 'fs';
 import yaml from 'js-yaml';
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types';
-import Anthropic from '@anthropic-ai/sdk';
 import { Resources } from './resources';
 import { writeFileSync } from 'node:fs';
 
@@ -24,22 +23,22 @@ await main();
 async function main(): Promise<void> {
     const { client: mcp, tools: mcpTools } = await mcpConnect(env.mcpConfig.filesystem);
     const tools = [...mcpTools, ...Object.values(env.builtInTools)];
-    const driver = new AnthropicDriver(new Anthropic(), logger);
+    const driver = new AnthropicDriver();
     const taskList = new Array<AgenticTask>();
-    const subTasks = (name: string, parameters: Record<string, string>) => {
-        const taskDef = loadDefinition(name, parameters, tools);
-        const task =  AnthropicTask.from(taskDef, driver, logger);
+    const subTasks = (name: string, values: Record<string, string>) => {
+        const taskDef = loadDefinition(name, values, tools);
+        const task = AnthropicTask.from(taskDef, driver, logger);
 
         taskList.push(task);
 
         return task;
     };
-    const resources = new Resources({ mcp, tools, env, logger, subTasks });
+    const resources = new Resources({ mcp, env, logger, subTasks });
     const root = AnthropicTask.from(
         loadDefinition(
-            'synthesizer',
+            'orchestrator',
             {
-                SOURCE_FILE: env.resolveData('input/y.txt'),
+                SOURCE_FILE: env.resolveData('input/test.md'),
                 OUTPUT_DIR: env.resolveData('output'),
             },
             tools,
@@ -61,14 +60,14 @@ async function main(): Promise<void> {
     logger.log(`Done! Total token usage: ${JSON.stringify(usage)}`);
 }
 
-export function loadDefinition(name: string, parameters: Record<string, string>, tools: McpTool[]): TaskDefinition {
+export function loadDefinition(name: string, values: Record<string, string>, tools: McpTool[]): TaskDefinition {
     const agent = read(resolveAgent(name, env.agentDefPath));
 
-    return { agent, tools, parameters: resolveParameters(agent.parameters, parameters), journal: [] };
+    return { agent, tools, values: Agent.toValues(agent.parameters, values), journal: [] };
 }
 
-function read(filename: string): AgentDefinition {
-    return yaml.load(readFileSync(filename, { encoding: 'utf8' })) as AgentDefinition;
+function read(filename: string): Agent {
+    return yaml.load(readFileSync(filename, { encoding: 'utf8' })) as Agent;
 }
 
 function resolveAgent(name: string, agentPath: string) {

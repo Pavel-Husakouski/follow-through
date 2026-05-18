@@ -7,36 +7,12 @@ import type {
     ToolResultBlockParam,
     ToolUseBlock,
 } from '@anthropic-ai/sdk/resources';
-import { AgentToolDefinition, CallAgent, CallModel, CallTool, StopReason, Driver, ToolCall, TokenUsage } from '../core';
+import { Agent, StopReason, TokenUsage, AgentTool, type AgenticTask, ToolCall } from '../core';
 import { spawnAgent } from '../config/builtins';
-import { AnthropicAgent } from './AnthropicAgent';
-import type Anthropic from '@anthropic-ai/sdk';
-import { Logger } from '../utils';
+import type { AnthropicTask } from './AnthropicTask';
 
-export class AnthropicDriver implements Driver<
-    MessageCreateParamsNonStreaming,
-    Message,
-    AnthropicAgent,
-    MessageParam,
-    ToolUseBlock,
-    ToolResultBlockParam
-> {
-    constructor(
-        private anthropic: Anthropic,
-        private logger: Logger,
-    ) {}
-
-    async callModel(call: CallModel): Promise<Message> {
-        this.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(call.message, null, 2)}`);
-        const stream = this.anthropic.messages.stream(call.message);
-
-        stream.on('message', (message) => {
-           this.logger.hidden(`[stream] ${JSON.stringify(message, null, 2)}`);
-        });
-
-
-        return stream.finalMessage();
-    }
+export class AnthropicDriver {
+    constructor() {}
 
     initialUsage(): TokenUsage {
         return { input: 0, output: 0, total: 0 };
@@ -52,13 +28,15 @@ export class AnthropicDriver implements Driver<
 
     addUsage(acc: TokenUsage, delta: TokenUsage): TokenUsage {
         const result: TokenUsage = { ...acc };
+
         for (const key of Object.keys(delta)) {
             result[key] = (acc[key] ?? 0) + (delta[key] ?? 0);
         }
+
         return result;
     }
 
-    kickoff(agent: AnthropicAgent, prior: readonly MessageParam[]): MessageParam[] {
+    journalFor(agent: Agent, prior: readonly MessageParam[]): MessageParam[] {
         if (prior != null && prior.length !== 0) {
             return [...prior];
         }
@@ -69,12 +47,12 @@ export class AnthropicDriver implements Driver<
         return [{ role: 'user', content: [{ type: 'text', text }] }];
     }
 
-    createMessage(agent: AnthropicAgent, journal: readonly MessageParam[]): MessageCreateParamsNonStreaming {
+    createMessage(task: AnthropicTask, journal: readonly MessageParam[]): MessageCreateParamsNonStreaming {
         return {
-            model: agent.model,
-            max_tokens: agent.maxTokens,
-            system: agent.prompt,
-            tools: agent.tools,
+            model: task.agent.model,
+            max_tokens: task.agent.maxTokens,
+            system: task.agent.prompt,
+            tools: task.tools,
             messages: [...journal],
         };
     }
@@ -86,37 +64,39 @@ export class AnthropicDriver implements Driver<
         return StopReason.Unexpected;
     }
 
-    toSystemCalls(response: Message): ToolCall[] {
+    toToolCalls(task: AgenticTask, response: Message): ToolCall[] {
         return response.content
             .filter((b) => b.type === 'tool_use')
             .map((b) => {
                 const block = b as ToolUseBlock;
-                return (
-                    this.createCallAgent(block, spawnAgent.name) ??
-                    CallTool.from(block.name, block.input as Record<string, unknown>, block)
-                );
+
+                if (block.name === spawnAgent.name) {
+                    const agentName = block.input['agent'];
+                    const parameters = block.input['parameters'] ?? {};
+
+                    return task.createCallAgent(block.id, agentName, parameters);
+                }
+
+                return task.createToolCall(block.id, block.name, block.input);
             });
     }
 
-    toResponseEntry(response: Message): MessageParam {
+    toModelResponseEntry(response: Message): MessageParam {
         return { role: 'assistant', content: response.content };
     }
 
-    toToolResultEntries(results: ToolResultBlockParam[], _response: Message): MessageParam[] {
-        return [{ role: 'user', content: results }];
+    toToolResultEntry(toolResult: unknown): MessageParam {
+        return { role: 'user', content: [toolResult as ToolResultBlockParam] };
     }
 
-    formatToolResult(call: CallTool<ToolUseBlock>, content: unknown): ToolResultBlockParam {
+    fromToolResult(toolUseId: string, content: unknown): ToolResultBlockParam {
         const text = typeof content === 'string' ? content : JSON.stringify(content);
-        return { type: 'tool_result', tool_use_id: call.raw.id, content: text };
+
+        return { type: 'tool_result', tool_use_id: toolUseId, content: text };
     }
 
-    formatAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
+    fromAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
         return { type: 'tool_result', tool_use_id: toolUseId, content: JSON.stringify({ result: content }) };
-    }
-
-    onContinue(response: Message): void {
-        this.logger.log(`[model] truncated at max_tokens (${response.usage.output_tokens} out); continuing`);
     }
 
     onRefused(response: Message): Error {
@@ -127,7 +107,7 @@ export class AnthropicDriver implements Driver<
         throw new Error(`Anthropic does not signal malformed tool calls (stop_reason=${response.stop_reason})`);
     }
 
-    toAnthropicTools(agentTools: AgentToolDefinition[], mcpTools: McpTool[]): Tool[] {
+    toAnthropicTools(agentTools: AgentTool[], mcpTools: McpTool[]): Tool[] {
         const allowed = new Set(agentTools.flatMap((entry) => entry.actions));
 
         return mcpTools
@@ -137,17 +117,5 @@ export class AnthropicDriver implements Driver<
                 description: t.description ?? '',
                 input_schema: t.inputSchema as Tool['input_schema'],
             }));
-    }
-
-    private createCallAgent(toolBlock: ToolUseBlock, spawnAgentToolName: string): CallAgent | null {
-        if (toolBlock.name !== spawnAgentToolName) {
-            return null;
-        }
-
-        const input = toolBlock.input as Record<string, unknown>;
-        const agentName = input['agent'] as string;
-        const parameters = (input['parameters'] ?? {}) as Record<string, string>;
-
-        return CallAgent.from(agentName, parameters, toolBlock.id);
     }
 }

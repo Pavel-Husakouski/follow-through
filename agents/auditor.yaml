@@ -2,7 +2,7 @@ name: auditor
 description: Investigates a provided discussion transcript for lies, contradictions, manipulation, bad faith arguments, racism, sexism, objectification, and other harmful behavior.
 
 model: claude-haiku-4-5-20251001
-max_tokens: 50000
+maxTokens: 50000
 
 tools:
   - mcp: filesystem

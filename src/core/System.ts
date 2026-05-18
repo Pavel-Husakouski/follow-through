@@ -1,26 +1,24 @@
 import { setTimeout } from 'timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
 import { AgenticTask, TaskState } from './AgenticTask';
 import { Env } from '../config/env';
-import { isResolved, Logger, DotLogger } from '../utils';
+import { isResolved, Logger } from '../utils';
 import { SystemCall } from './SystemCall';
 import { CallAgent, CallModel, CallTool, RawToolResult } from './Calls';
 
-export interface SystemResources {
+export interface SystemResourcesInit {
     mcp: Client;
-    tools: McpTool[];
     env: Env;
     logger?: Logger;
 
     subTasks: (name: string, parameters: Record<string, string>) => AgenticTask;
-
-    callModel(call: CallModel, system: System): Promise<unknown>;
-    callTool(call: CallTool, system: System): Promise<RawToolResult>;
-    callAgent(call: CallAgent, system: System): Promise<unknown>;
 }
 
-export type SystemResourcesInit = Omit<SystemResources, 'callModel' | 'callTool' | 'callAgent'>;
+export interface SystemResources extends SystemResourcesInit {
+    callTool(call: CallTool, system: System): Promise<RawToolResult>;
+    callAgent(call: CallAgent, system: System): Promise<RawToolResult>;
+    callModel(call: CallModel, system: System): Promise<unknown>;
+}
 
 export class System {
     private constructor(resources: SystemResources) {

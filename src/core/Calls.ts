@@ -1,19 +1,18 @@
 import { SystemCall } from './SystemCall';
 import { AgenticTask } from './AgenticTask';
 import type { System } from './System';
-import type { Driver } from './Driver';
 
 export interface RawToolResult {
-    call: ToolCall;
     content: unknown;
 }
 
 export abstract class ToolCall extends SystemCall {
-    abstract formatResult(driver: Driver, content: unknown): unknown;
+    abstract fromToolResult(raw: RawToolResult): unknown;
 }
 
 export class CallAgent extends ToolCall {
     protected constructor(
+        public readonly task: AgenticTask,
         public agentName: string,
         public parameters: Record<string, string>,
         public toolUseId: string,
@@ -21,38 +20,39 @@ export class CallAgent extends ToolCall {
         super();
     }
 
-    static from(agentName: string, parameters: Record<string, string>, id: string) {
-        return new CallAgent(agentName, parameters, id);
+    static from(task: AgenticTask, agentName: string, parameters: Record<string, string>, id: string) {
+        return new CallAgent(task, agentName, parameters, id);
     }
 
     execute(system: System) {
         return system.resources.callAgent(this, system);
     }
 
-    formatResult(driver: Driver, content: unknown) {
-        return driver.formatAgentResult(this.toolUseId, content);
+    fromToolResult(raw: RawToolResult) {
+        return this.task.fromAgentResult(this.toolUseId, raw.content);
     }
 }
 
-export class CallTool<TToolCall = unknown> extends ToolCall {
+export class CallTool extends ToolCall {
     protected constructor(
+        public readonly task: AgenticTask,
         public readonly name: string,
         public readonly args: Record<string, unknown>,
-        public readonly raw: TToolCall,
+        public readonly toolUseId: string,
     ) {
         super();
     }
 
-    static from<T>(name: string, args: Record<string, unknown>, raw: T) {
-        return new CallTool<T>(name, args, raw);
+    static from(task: AgenticTask, name: string, args: Record<string, unknown>, id: string) {
+        return new CallTool(task, name, args, id);
     }
 
     execute(system: System) {
         return system.resources.callTool(this, system);
     }
 
-    formatResult(driver: Driver, content: unknown) {
-        return driver.formatToolResult(this, content);
+    fromToolResult(raw: RawToolResult) {
+        return this.task.fromToolResult(this.toolUseId, raw.content);
     }
 }
 
