@@ -27,7 +27,7 @@ export class AnthropicTask extends AgenticTask<
         this.agent = definition.agent;
         this.driver = definition.driver;
         this.tools = definition.tools;
-        this.usage = this.driver.initialUsage();
+        this.usage = this.driver.createInitialUsage();
     }
 
     static from(definition: TaskDefinition, driver: AnthropicDriver, logger: Logger) {
@@ -37,7 +37,7 @@ export class AnthropicTask extends AgenticTask<
     static resume(definition: TaskDefinition, driver: AnthropicDriver, logger: Logger) {
         const tools = driver.toAnthropicTools(definition.agent.tools, definition.tools);
         const agent = Agent.from(definition.agent, definition.values);
-        const journal = driver.journalFor(agent, definition.journal);
+        const journal = driver.createJournal(agent, definition.journal);
 
         return new AnthropicTask({ agent, journal, driver, tools }, logger);
     }
@@ -47,7 +47,7 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected onMalformedToolCall(response: Message) {
-        this.journal.push(...this.driver.onMalformedToolCall(response));
+        this.journal.push(...this.driver.toMalformedToolCallEntries(response));
     }
 
     protected onUnexpected(response: Message) {
@@ -55,19 +55,19 @@ export class AnthropicTask extends AgenticTask<
     }
 
     protected onContinue(response: Message) {
-        const usage = this.driver.extractUsage(response);
+        const usage = this.driver.toUsage(response);
 
         this.logger.log(`[model] truncated, continuing, usage: ${JSON.stringify(usage)}`);
     }
 
-    protected onRefused(response: Message): unknown {
+    protected toRefuseReason(response: Message): unknown {
         this.logger.error('[model] refused:', JSON.stringify(response));
 
-        return this.driver.onRefused(response);
+        return this.driver.toRefuseReason(response);
     }
 
     protected onToolResult(call: ToolCall, raw: RawToolResult) {
-        const result = call.fromToolResult(raw);
+        const result = call.toResultEntry(raw);
 
         this.journal.push(this.driver.toToolResultEntry(result));
     }
@@ -78,29 +78,29 @@ export class AnthropicTask extends AgenticTask<
 
     protected onModelResponse(response: Message) {
         this.journal.push(this.driver.toModelResponseEntry(response));
-        const deltaUsage = this.driver.extractUsage(response);
+        const deltaUsage = this.driver.toUsage(response);
         this.usage = this.driver.addUsage(this.usage, deltaUsage);
 
         this.logger.log(`[model] usage:`, JSON.stringify(this.usage));
     }
 
-    protected createMessage(): MessageCreateParamsNonStreaming {
-        return this.driver.createMessage(this, this.journal);
+    protected createRequest(): MessageCreateParamsNonStreaming {
+        return this.driver.createRequest(this, this.journal);
     }
 
     onEndTurn(_response: Message) {
         this.logger.log('Tokens', JSON.stringify(this.usage));
     }
 
-    fromToolResult(toolUseId: string, content: unknown): ToolResultBlockParam {
-        return this.driver.fromToolResult(toolUseId, content);
+    toToolResultEntry(toolUseId: string, content: unknown): ToolResultBlockParam {
+        return this.driver.createToolResultBlock(toolUseId, content);
     }
 
-    fromAgentResult(toolUseId: string, content: unknown): ToolResultBlockParam {
-        return this.driver.fromAgentResult(toolUseId, content);
+    toAgentResultEntry(toolUseId: string, content: unknown): ToolResultBlockParam {
+        return this.driver.createAgentResultBlock(toolUseId, content);
     }
 
-    createToolCall(id: string, name: string, input: unknown): CallTool {
+    createCallTool(id: string, name: string, input: unknown): CallTool {
         return CallTool.from(this, name, input as Record<string, unknown>, id);
     }
 

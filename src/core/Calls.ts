@@ -7,7 +7,7 @@ export interface RawToolResult {
 }
 
 export abstract class ToolCall extends SystemCall {
-    abstract fromToolResult(raw: RawToolResult): unknown;
+    abstract toResultEntry(raw: RawToolResult): unknown;
 }
 
 export class CallAgent extends ToolCall {
@@ -28,8 +28,8 @@ export class CallAgent extends ToolCall {
         return system.resources.callAgent(this, system);
     }
 
-    fromToolResult(raw: RawToolResult) {
-        return this.task.fromAgentResult(this.toolUseId, raw.content);
+    toResultEntry(raw: RawToolResult) {
+        return this.task.toAgentResultEntry(this.toolUseId, raw.content);
     }
 }
 
@@ -51,8 +51,8 @@ export class CallTool extends ToolCall {
         return system.resources.callTool(this, system);
     }
 
-    fromToolResult(raw: RawToolResult) {
-        return this.task.fromToolResult(this.toolUseId, raw.content);
+    toResultEntry(raw: RawToolResult) {
+        return this.task.toToolResultEntry(this.toolUseId, raw.content);
     }
 }
 

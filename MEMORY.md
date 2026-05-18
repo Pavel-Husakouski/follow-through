@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-18 (session 34)_
+> _Last updated: 2026-05-18 (session 36)_
 
 ---
 
@@ -32,7 +32,7 @@ Protocol-agnostic scheduling and abstractions. No Anthropic imports.
 - `System` — cooperative scheduler. Private constructor + `static run()` factory. Owns the task list, a `resultMap` of pending promises, and the main loop that picks the next ready task and feeds results via `task.step(result)`
 - `AgenticTask` — generic base class for all agent tasks. Owns the `agenticLoop()` generator (JS coroutine) and `TaskState` lifecycle. Subclasses implement abstract hooks that delegate to a `Driver`
 - `Driver` — generic interface defining the full protocol contract (kickoff, toStopReason, toSystemCalls, format results, usage tracking, journal entries)
-- `SystemCall` / `Calls` — command pattern. Each `SystemCall` subclass (`CallModel`, `CallTool`, `CallAgent`) knows how to `execute(system)` itself. `ToolCall` adds `formatResult(driver, content)` for converting raw results back to protocol-specific types
+- `SystemCall` / `Calls` — command pattern. Each `SystemCall` subclass (`CallModel`, `CallTool`, `CallAgent`) knows how to `execute(system)` itself. `ToolCall` adds `toResultEntry(raw)` for converting raw results back to protocol-specific types
 - `Definitions` — `AgentDefinition`, `AgentToolDefinition`, `TaskDefinition` value types
 - `mcp` — MCP filesystem server connection and tool discovery
 
@@ -41,7 +41,7 @@ Protocol-agnostic scheduling and abstractions. No Anthropic imports.
 Claude-specific implementations of the core abstractions.
 
 - `AnthropicTask` extends `AgenticTask` with Anthropic SDK types. Two static factories: `from()` (new task) and `resume()` (continue existing)
-- `AnthropicDriver` implements `Driver` — owns the Anthropic SDK client, spawn_agent detection, tool filtering by `AgentToolDefinition` actions
+- `AnthropicDriver` implements `Driver` — Anthropic-specific conversions, request building, spawn_agent detection, tool filtering by `AgentToolDefinition` actions
 - `AnthropicAgent` — agent config value object built from YAML definitions with `{{PARAM}}` prompt interpolation
 
 ### Utilities (`src/utils/`, `src/config/`)
@@ -64,7 +64,7 @@ Current agents: `orchestrator`, `parser`, `summarizer`, `move-files`, `validator
 
 `AgenticTask.agenticLoop()` is a JS generator: `Generator<SystemCall, void, StepInput<TResponse>>`
 
-The loop lives in the base class. It calls abstract methods (`createMessage`, `toStopReason`, `toSystemCalls`, `onModelResponse`, `onEndTurn`, `toToolResult`, `onToolResults`) which subclasses implement by delegating to their `Driver`.
+The loop lives in the base class. It calls abstract methods (`createRequest`, `toStopReason`, `toToolCalls`, `onModelResponse`, `onEndTurn`, `toToolResultEntry`, `toAgentResultEntry`) which subclasses implement by delegating to their `Driver`.
 
 `AgenticTask.step(value)` calls `this.coAgenticLoop.next(value)` and returns the `IteratorResult`.
 
@@ -74,7 +74,7 @@ step() yields CallTool     →  System dispatches via call.execute(system) → r
 step() yields CallAgent    →  System dispatches via call.execute(system) → resources.callAgent(call)
 
 Each SystemCall.execute() calls the appropriate Resources method.
-ToolCall.formatResult(driver, content) converts raw results back to protocol-specific types.
+ToolCall.toResultEntry(raw) converts raw tool/agent results back to protocol-specific types.
 ```
 
 The scheduler (`System.run`) keeps a `resultMap: Map<AgenticTask, Promise<any>>`.
@@ -123,7 +123,7 @@ then feeds the result back via `task.step(result)`.
 - **`Task` → `AgenticTask`**: Renamed class and file. Now fully generic with 4 type parameters. The `agenticLoop()` generator moved up from `AnthropicTask` into the base class. Abstract template methods define the protocol-specific hooks.
 - **`MainSystem` → `System`**: Renamed class and file. Private constructor + `static run()` factory. `onCall()` replaced by command pattern (`call.execute(this)` in `onSystemCall()`). `callModel()` delegates to `call.task.callModel(call)`.
 - **`Driver` extracted to `core/Driver.ts`**: No longer an abstract getter on `Task`. Now a standalone generic interface with methods for the full protocol lifecycle (kickoff, createMessage, classify, toSystemCalls, formatToolResult, formatAgentResult, usage tracking, journal entries).
-- **`SystemCall` → command pattern**: Each `SystemCall` subclass implements `execute(system)` and calls the corresponding `System` method. `ToolCall` adds `formatResult(driver, content)` for converting raw results back to protocol-specific types.
+- **`SystemCall` → command pattern**: Each `SystemCall` subclass implements `execute(system)` and calls the corresponding `System` method. `ToolCall` adds `toResultEntry(raw)` for converting raw results back to protocol-specific types.
 - **`Calls.ts` restructured**: `CallAgent.from()` takes plain `(agentName, parameters, id)` instead of a `ToolUseBlock`. Spawn-agent detection moved to `AnthropicDriver.createCallAgent()`. `CallTool` became generic `CallTool<TToolCall>`. `RawToolResult` type added.
 - **`Definitions.ts` updated**: `AgentToolDefinition` type added (`{ mcp, actions }`). `AgentDefinition.tools` changed from `string[]` to `AgentToolDefinition[]`. `AgentDefinition.parameters` added.
 - **`parameters.ts` extracted**: `substituteParameters` and `resolveParameters` split into `src/utils/parameters.ts`.
@@ -184,4 +184,18 @@ run.ts
 - Parameter interpolation in prompts uses `{{PARAM_NAME}}` syntax.
 - `AgentToolDefinition` maps MCP server names to action lists (e.g., `{ mcp: "filesystem", actions: ["read_file", "write_file"] }`).
 - `SystemCall` subclasses use the command pattern — each knows how to `execute(system)` itself.
-- `ToolCall.formatResult(driver, content)` converts raw tool/agent results back to protocol-specific types (e.g., `ToolResultBlockParam` for Anthropic).
+- `ToolCall.toResultEntry(raw)` converts raw tool/agent results back to protocol-specific types (e.g., `ToolResultBlockParam` for Anthropic).
+
+### Naming conventions in `AgenticTask`
+
+Three prefix families, each with a clear role:
+- **`to*`** — pure converters/extractors from a response (`toStopReason`, `toRefuseReason`, `toToolCalls`, `toToolResultEntry`, `toAgentResultEntry`)
+- **`on*`** — side-effect hooks (logging, journal writes): `onModelResponse`, `onEndTurn`, `onContinue`, `onUnexpected`, `onMalformedToolCall`, `onToolResult`
+- **`create*`** — factories producing new objects: `createRequest`, `createCallTool`, `createCallAgent`
+
+### Naming conventions in `AnthropicDriver`
+
+Same three prefix families:
+- **`to*`** — converters: `toStopReason`, `toRefuseReason`, `toUsage`, `toToolCalls`, `toModelResponseEntry`, `toToolResultEntry`, `toMalformedToolCallEntries`, `toAnthropicTools`
+- **`create*`** — factories: `createInitialUsage`, `createJournal`, `createRequest`, `createToolResultBlock`, `createAgentResultBlock`
+- **`addUsage`** — pure arithmetic, no prefix needed

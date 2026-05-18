@@ -55,7 +55,7 @@ async function main(): Promise<void> {
 
     writeFileSync(env.resolveData('output/log.txt'), logger.toString());
 
-    const usage = taskList.reduce((acc, task) => driver.addUsage(acc, task.usage), driver.initialUsage());
+    const usage = taskList.reduce((acc, task) => driver.addUsage(acc, task.usage), driver.createInitialUsage());
 
     logger.log(`Done! Total token usage: ${JSON.stringify(usage)}`);
 }

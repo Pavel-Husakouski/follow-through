@@ -62,7 +62,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
         while (true) {
             this._state = TaskState.Blocked;
-            const message = this.createMessage();
+            const message = this.createRequest();
             const response = (yield CallModel.from(this, message)) as TResponse;
             this._state = TaskState.Running;
             this.onModelResponse(response);
@@ -90,7 +90,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
                     this.onContinue(response);
                     continue;
                 case StopReason.Refused: {
-                    const reason = this.onRefused(response);
+                    const reason = this.toRefuseReason(response);
                     this._state = TaskState.Error;
                     this.fail(reason);
                     return;
@@ -104,7 +104,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
                     this.fail(new Error(`[${this.id}] Unexpected model response`));
                     return;
                 default:
-                    this.assertExhaustive(stopReason);
+                    this.unexpectedStopReason(stopReason);
             }
         }
     }
@@ -137,33 +137,33 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract toStopReason(response: TResponse): StopReason;
 
+    protected abstract toRefuseReason(response: TResponse): unknown;
+
+    protected abstract toToolCalls(response: TResponse): ToolCall[];
+
     protected abstract onUnexpected(response: TResponse): void;
 
     protected abstract onContinue(response: TResponse): void;
-
-    protected abstract onRefused(response: TResponse): unknown;
 
     protected abstract onMalformedToolCall(response: TResponse): void;
 
     protected abstract onToolResult(call: ToolCall, result: RawToolResult): void;
 
-    protected abstract toToolCalls(response: TResponse): ToolCall[];
-
     protected abstract onModelResponse(response: TResponse): void;
-
-    protected abstract createMessage(): TRequest;
 
     protected abstract onEndTurn(response: TResponse): void;
 
-    private assertExhaustive(value: never): never {
-        throw new Error(`[${this.id}] Unhandled classification: ${String(value)}`);
-    }
+    protected abstract createRequest(): TRequest;
 
-    abstract fromAgentResult(toolUseId: string, content: unknown): any;
-
-    abstract fromToolResult(toolUseId: string, content: unknown): any;
+    abstract createCallTool(id: string, name: string, input: unknown): CallTool;
 
     abstract createCallAgent(id: string, agentName: string, parameters: Record<string, string>): CallAgent;
 
-    abstract createToolCall(id: string, name: string, input: unknown): CallTool;
+    abstract toToolResultEntry(toolUseId: string, content: unknown): any;
+
+    abstract toAgentResultEntry(toolUseId: string, content: unknown): any;
+
+    private unexpectedStopReason(value: never): never {
+        throw new Error(`[${this.id}] Unhandled stop reason: ${String(value)}`);
+    }
 }
