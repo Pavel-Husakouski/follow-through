@@ -11,7 +11,7 @@ import { Agent, StopReason, TokenUsage, AgentTool, type AgenticTask, ToolCall } 
 import { spawnAgent } from '../config/builtins';
 import type { AnthropicTask } from './AnthropicTask';
 
-export class AnthropicDriver {
+export class AnthropicEncoder {
     constructor() {}
 
     toStopReason(response: Message): StopReason {

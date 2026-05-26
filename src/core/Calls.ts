@@ -25,7 +25,7 @@ export class CallAgent extends ToolCall {
     }
 
     execute(system: System) {
-        return system.resources.callAgent(this, system);
+        return system.drivers.callAgent(this, system);
     }
 
     toResultEntry(raw: RawToolResult) {
@@ -48,7 +48,7 @@ export class CallTool extends ToolCall {
     }
 
     execute(system: System) {
-        return system.resources.callTool(this, system);
+        return system.drivers.callTool(this, system);
     }
 
     toResultEntry(raw: RawToolResult) {
@@ -69,6 +69,6 @@ export class CallModel extends SystemCall {
     }
 
     execute(system: System) {
-        return system.resources.callModel(this, system);
+        return system.drivers.callModel(this, system);
     }
 }

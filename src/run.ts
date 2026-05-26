@@ -3,12 +3,13 @@ import path from 'node:path';
 import { Agent, AgenticTask, mcpConnect, System, TaskDefinition } from './core';
 import { loadEnv } from './config/env';
 import { DotLogger } from './utils';
-import { AnthropicDriver, AnthropicTask } from './anthropic';
+import { AnthropicEncoder, AnthropicTask } from './anthropic';
 import { readFileSync } from 'fs';
 import yaml from 'js-yaml';
 import { Tool as McpTool } from '@modelcontextprotocol/sdk/types';
-import { Resources } from './resources';
+import { Drivers } from './drivers';
 import { writeFileSync } from 'node:fs';
+import { Tool } from '@anthropic-ai/sdk/resources';
 
 const __dirname = import.meta.dirname;
 
@@ -23,45 +24,51 @@ await main();
 async function main(): Promise<void> {
     const { client: mcp, tools: mcpTools } = await mcpConnect(env.mcpConfig.filesystem);
     const tools = [...mcpTools, ...Object.values(env.builtInTools)];
-    const driver = new AnthropicDriver();
+    const encoder = new AnthropicEncoder();
     const taskList = new Array<AgenticTask>();
     const subTasks = (name: string, values: Record<string, string>) => {
-        const taskDef = loadDefinition(name, values, tools);
-        const task = AnthropicTask.from(taskDef, driver, logger);
+        const taskDef = loadDefinition(env.agentDefPath, name, values, tools);
+        const task = AnthropicTask.from(taskDef, encoder, logger);
 
         taskList.push(task);
 
         return task;
     };
-    const resources = new Resources({ mcp, env, logger, subTasks });
+    const drivers = new Drivers({ mcp, env, logger, subTasks });
     const root = AnthropicTask.from(
         loadDefinition(
-            'orchestrator',
+            env.agentDefPath,
+            'synthesizer',
             {
                 SOURCE_FILE: env.resolveData('input/test.md'),
                 OUTPUT_DIR: env.resolveData('output'),
             },
             tools,
         ),
-        driver,
+        encoder,
         logger,
     );
 
     taskList.push(root);
 
-    await System.run(resources, [root]);
+    await System.run(drivers, logger, [root]);
 
     await mcp.close();
 
     writeFileSync(env.resolveData('output/log.txt'), logger.toString());
 
-    const usage = taskList.reduce((acc, task) => driver.addUsage(acc, task.usage), driver.createInitialUsage());
+    const usage = taskList.reduce((acc, task) => encoder.addUsage(acc, task.usage), encoder.createInitialUsage());
 
     logger.log(`Done! Total token usage: ${JSON.stringify(usage)}`);
 }
 
-export function loadDefinition(name: string, values: Record<string, string>, tools: McpTool[]): TaskDefinition {
-    const agent = read(resolveAgent(name, env.agentDefPath));
+export function loadDefinition(
+    agentsPath: string,
+    name: string,
+    values: Record<string, string>,
+    tools: McpTool[],
+): TaskDefinition {
+    const agent = read(resolveAgent(name, agentsPath));
 
     return { agent, tools, values: Agent.toValues(agent.parameters, values), journal: [] };
 }

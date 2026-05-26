@@ -21,7 +21,7 @@ export interface TokenUsage {
 
 export type StepInput<TResponse> = TResponse | RawToolResult;
 
-export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any, TToolResult = any> {
+export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any> {
     name: string = null;
     protected id: number = null;
     protected _state: TaskState = TaskState.Idle;

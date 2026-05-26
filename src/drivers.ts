@@ -14,7 +14,7 @@ import { Env } from './config/env';
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources';
 import Anthropic from '@anthropic-ai/sdk';
 
-export class Resources implements SystemResources {
+export class Drivers implements SystemResources {
     mcp: Client;
     env: Env;
     logger: Logger;

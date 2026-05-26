@@ -1,3 +1,3 @@
 export * from '../core/Agent';
-export * from './AnthropicDriver';
+export * from './AnthropicEncoder';
 export * from './AnthropicTask';

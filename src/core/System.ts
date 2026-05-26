@@ -21,13 +21,13 @@ export interface SystemResources extends SystemResourcesInit {
 }
 
 export class System {
-    private constructor(resources: SystemResources) {
-        this.resources = resources;
-        this.logger = resources.logger;
+    private constructor(drivers: SystemResources, logger: Logger) {
+        this.drivers = drivers;
+        this.logger = logger;
     }
 
-    static run(resources: SystemResources, initialTasks: AgenticTask[]) {
-        const system = new System(resources);
+    static run(drivers: SystemResources, logger: Logger, initialTasks: AgenticTask[]) {
+        const system = new System(drivers, logger);
 
         return system.run(initialTasks);
     }
@@ -41,7 +41,7 @@ export class System {
     protected idCounter = 0;
     protected readonly taskList: AgenticTask<any>[] = [];
 
-    resources: SystemResources;
+    drivers: SystemResources;
     protected readonly logger: Logger;
 
     newTask(task: AgenticTask) {
@@ -120,7 +120,7 @@ export class System {
             }
         }
 
-        await setTimeout(this.resources.env.noopDelay);
+        await setTimeout(this.drivers.env.noopDelay);
 
         return null;
     }

@@ -105,15 +105,15 @@ private constructor(resources: SystemResources) {
 
 ### Step 4 — Replace all `console.log` / `console.error` in `MainSystem`
 
-| Current call | Replacement |
-|---|---|
-| `console.log('No tasks to run, exiting.')` | `this.logger.log(...)` |
-| `console.log('\nStarved, ...')` | `this.logger.waiting()` |
-| `console.error('Reached max steps...')` | `this.logger.error(...)` |
-| `console.log('[model] usage:', ...)` | `this.logger.log(...)` |
-| `console.log('[tool] ...', ...)` | `this.logger.log(...)` |
-| `console.error('[tool error] ...', ...)` | `this.logger.error(...)` |
-| `console.log('[spawn_agent] waiting/done ...')` | `this.logger.log(...)` |
+| Current call                                    | Replacement              |
+|-------------------------------------------------|--------------------------|
+| `console.log('No tasks to run, exiting.')`      | `this.logger.log(...)`   |
+| `console.log('\nStarved, ...')`                 | `this.logger.waiting()`  |
+| `console.error('Reached max steps...')`         | `this.logger.error(...)` |
+| `console.log('[model] usage:', ...)`            | `this.logger.log(...)`   |
+| `console.log('[tool] ...', ...)`                | `this.logger.log(...)`   |
+| `console.error('[tool error] ...', ...)`        | `this.logger.error(...)` |
+| `console.log('[spawn_agent] waiting/done ...')` | `this.logger.log(...)`   |
 
 ### Step 5 — Export from `src/utils/index.ts`
 
