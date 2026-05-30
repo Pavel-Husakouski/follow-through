@@ -28,24 +28,24 @@ export class Drivers implements SystemResources {
         this.anthropic = new Anthropic();
     }
 
-    subTasks: (name: string, parameters: Record<string, string>) => AgenticTask;
+    subTasks: (caller: AgenticTask, name: string, parameters: Record<string, string>) => AgenticTask;
 
     async callModel(call: CallModel, system: System): Promise<Message> {
         const message: MessageCreateParamsNonStreaming = call.message;
 
-        this.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(message, null, 2)}`);
+        call.task.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(message, null, 2)}`);
 
         const stream = this.anthropic.messages.stream(message);
 
         stream.on('message', (message) => {
-            this.logger.hidden(`[stream] ${JSON.stringify(message, null, 2)}`);
+            call.task.logger.hidden(`[stream] ${JSON.stringify(message, null, 2)}`);
         });
 
         return stream.finalMessage();
     }
 
     async callTool(call: CallTool, system: System): Promise<RawToolResult> {
-        this.logger.log(`[tool] ${call.name}`);
+        call.task.logger.log(`[tool] ${call.name}`);
 
         try {
             const result = await this.mcp.callTool({
@@ -55,7 +55,7 @@ export class Drivers implements SystemResources {
 
             return { content: result.content };
         } catch (err) {
-            this.logger.error(`[tool error] ${call.name}:`, err);
+            call.task.logger.error(`[tool error] ${call.name}:`, err);
 
             return { content: { error: String(err) } };
         }
@@ -68,12 +68,12 @@ export class Drivers implements SystemResources {
             throw new Error('Sub-tasks are not supported in this system');
         }
 
-        const subTask = this.subTasks(agentName, parameters);
+        const subTask = this.subTasks(call.task, agentName, parameters);
         system.newTask(subTask);
 
-        this.logger.log(`[spawn_agent] waiting ← ${agentName}`);
+        call.task.logger.log(`[spawn_agent] waiting ← ${agentName}`);
         const result = await subTask.result;
-        this.logger.log(`[spawn_agent] done ← ${agentName}`);
+        call.task.logger.log(`[spawn_agent] done ← ${agentName}`);
 
         return { content: result };
     }

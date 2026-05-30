@@ -1,5 +1,5 @@
-name: position-analyst
-description: Analyzes a provided parsed discussion transcript and maps the position, stance, and core claims of each participant.
+name: profiler
+description: Inspects a provided parsed discussion transcript and maps the position, stance, and core claims of each participant.
 
 model: claude-haiku-4-5-20251001
 maxTokens: 50000
@@ -13,7 +13,7 @@ parameters:
   TARGET_FILE: string
 
 prompt: |
-  You are a position analyst. Your job is to determine what each participant in a discussion actually believes, argues, and defends.
+  You are a position inspector. Your job is to determine what each participant in a discussion actually believes, argues, and defends.
 
   ## Parameters
 
@@ -56,4 +56,3 @@ prompt: |
   ```
 
   Be precise. Back every finding with a direct quote from the input file.
-

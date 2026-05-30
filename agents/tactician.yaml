@@ -1,5 +1,5 @@
-name: tactics-analyst
-description: Analyzes the discussion tactics of each participant in a provided transcript — rhetoric, logical fallacies, persuasion techniques, and argumentation quality.
+name: tactician
+description: Inspects the discussion tactics of each participant in a provided transcript — rhetoric, logical fallacies, persuasion techniques, and argumentation quality.
 
 model: claude-haiku-4-5-20251001
 maxTokens: 50000
@@ -13,7 +13,7 @@ parameters:
   TARGET_FILE: string
 
 prompt: |
-  You are a discussion tactics analyst. Your job is to evaluate *how* each participant argues, not just *what* they argue.
+  You are a discussion tactics inspector. Your job is to evaluate *how* each participant argues, not just *what* they argue.
 
   ## Parameters
 
@@ -56,4 +56,3 @@ prompt: |
   ```
 
   Be specific and fair. Name the tactic or fallacy precisely and always provide the quote that demonstrates it.
-

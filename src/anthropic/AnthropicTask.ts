@@ -76,7 +76,7 @@ export class AnthropicTask extends AgenticTask<MessageCreateParamsNonStreaming, 
         const deltaUsage = this.encoder.toUsage(response);
         this.usage = this.encoder.addUsage(this.usage, deltaUsage);
 
-        this.logger.log(`[model] usage:`, JSON.stringify(this.usage));
+        this.logger.log(`[model] delta usage:`, JSON.stringify(deltaUsage));
     }
 
     protected createRequest(): MessageCreateParamsNonStreaming {

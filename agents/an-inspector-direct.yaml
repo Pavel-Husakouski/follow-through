@@ -1,5 +1,5 @@
-name: synthesizer
-description: Orchestrates the full discussion analysis pipeline for a single input file. Validates, parses, analyzes positions and tactics, audits, splits the audit, and compiles a final report. All output in English.
+name: an-inspector-direct
+description: Orchestrates the full discussion analysis pipeline for a single input file, feeding all analysis agents the original file directly (no parsing step). Validates, analyzes positions and tactics, audits, splits the audit, and compiles a final report. All output in English.
 
 model: claude-haiku-4-5-20251001
 maxTokens: 16384
@@ -39,42 +39,28 @@ prompt: |
 
   If the agent returns `PIPELINE_STOP`, stop immediately. The failure details have been written to {{OUTPUT_DIR}}/validation.md.
 
-  ### Parse
-
-  Spawn the `parser` agent with:
-  - SOURCE_FILE : {{SOURCE_FILE}}
-  - TARGET_FILE : {{OUTPUT_DIR}}/parsed.md
-
-  Wait for the agent to finish before proceeding.
-
-  ### Strip
-
-  Spawn the `parser-stripper` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed.md
-  - TARGET_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
-
   ### Summarize
 
   Spawn the `summarizer` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  - SOURCE_FILE : {{SOURCE_FILE}}
   - TARGET_FILE : {{OUTPUT_DIR}}/summary.md
 
   ### Analyze positions
 
-  Spawn the `position-analyst` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  Spawn the `profiler` agent with:
+  - SOURCE_FILE : {{SOURCE_FILE}}
   - TARGET_FILE : {{OUTPUT_DIR}}/positions.md
 
   ### Analyze tactics
 
-  Spawn the `tactics-analyst` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  Spawn the `tactician` agent with:
+  - SOURCE_FILE : {{SOURCE_FILE}}
   - TARGET_FILE : {{OUTPUT_DIR}}/tactics.md
 
   ### Audit
 
   Spawn the `auditor` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  - SOURCE_FILE : {{SOURCE_FILE}}
   - TARGET_FILE : {{OUTPUT_DIR}}/audit.md
 
   ### Split audit
@@ -100,8 +86,6 @@ prompt: |
 
   ## Output Files
   - validation.md
-  - parsed.md
-  - parsed-stripped.md
   - summary.md
   - positions.md
   - tactics.md
@@ -110,7 +94,5 @@ prompt: |
 
   ## Strict constraints
   - Do not scan `input/` — you receive exactly one file path
-  - Do not skip the parser step — analysis agents depend on `parsed.md`
   - Do not editorialize — the report reflects what the agents found
   - All output files including `report.md` must be written in English
-

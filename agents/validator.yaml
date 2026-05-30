@@ -28,7 +28,7 @@ prompt: |
   ## Your task
 
   1. Read the input file at the provided path using read_file
-  2. Inspect only the first 1000 characters of the content and the file extension to determine the file type
+  2. Inspect only the first 100 characters of the content and the file extension to determine the file type
   3. A file is **valid** if:
      - Its extension is `.txt` or `.md`, AND
      - Its content looks like plain text (no binary characters, no HTML tags, no PDF headers like `%PDF`, no RTF headers like `{\rtf`)

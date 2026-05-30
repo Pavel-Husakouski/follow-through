@@ -11,7 +11,7 @@ export interface SystemResourcesInit {
     env: Env;
     logger?: Logger;
 
-    subTasks: (name: string, parameters: Record<string, string>) => AgenticTask;
+    subTasks: (caller: AgenticTask, name: string, parameters: Record<string, string>) => AgenticTask;
 }
 
 export interface SystemResources extends SystemResourcesInit {
@@ -34,7 +34,7 @@ export class System {
 
     protected async onLoopEnd(): Promise<void> {}
 
-    protected readonly MAX_STEPS = 100;
+    protected readonly MAX_STEPS = 1000;
 
     protected readonly resultMap = new Map<AgenticTask, Promise<any>>();
 

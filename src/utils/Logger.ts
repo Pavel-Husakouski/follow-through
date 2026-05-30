@@ -2,13 +2,13 @@ export interface Logger {
     log(...args: unknown[]): void;
     error(...args: unknown[]): void;
     waiting(): void;
-
-    hidden(s: string): void;
+    hidden(...args: unknown[]): void;
 }
 
-export class DotLogger implements Logger {
-    textBuffer = new Array<string>();
+const format = (args: unknown[]) => args.map(String).join(' ');
 
+/** Live console output + dot-line state. One shared instance. */
+export class ConsoleSink implements Logger {
     private inDotLine = false;
 
     waiting() {
@@ -19,18 +19,14 @@ export class DotLogger implements Logger {
     log(...args: unknown[]) {
         this.flushDotLine();
         console.log(...args);
-        this.textBuffer.push(args.map(String).join(' '));
-    }
-
-    hidden(...args: unknown[]) {
-        this.textBuffer.push(args.map(String).join(' '));
     }
 
     error(...args: unknown[]) {
         this.flushDotLine();
         console.error(...args);
-        this.textBuffer.push(args.map(String).join(' '));
     }
+
+    hidden() {}
 
     private flushDotLine() {
         if (this.inDotLine) {
@@ -38,9 +34,37 @@ export class DotLogger implements Logger {
             this.inDotLine = false;
         }
     }
-
-    toString() {
-        return this.textBuffer.join('\n');
-    }
 }
 
+/**
+ * Captures a per-root line buffer while forwarding live output to a shared sink.
+ * Routing each root's tasks through a dedicated BufferedLogger yields a per-root log.txt,
+ * while the shared sink keeps live console output (and dot-line state) consistent.
+ */
+export class BufferedLogger implements Logger {
+    private readonly lines = new Array<string>();
+
+    constructor(private readonly sink: Logger) {}
+
+    waiting() {
+        this.sink.waiting();
+    }
+
+    log(...args: unknown[]) {
+        this.sink.log(...args);
+        this.lines.push(format(args));
+    }
+
+    error(...args: unknown[]) {
+        this.sink.error(...args);
+        this.lines.push(format(args));
+    }
+
+    hidden(...args: unknown[]) {
+        this.lines.push(format(args));
+    }
+
+    toString() {
+        return this.lines.join('\n');
+    }
+}
