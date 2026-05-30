@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-26 (session 39)_
+> _Last updated: 2026-05-29 (session 44)_
 
 ---
 
@@ -47,12 +47,13 @@ Protocol-agnostic scheduling and abstractions. No Anthropic imports.
 Claude-specific implementations of the core abstractions.
 
 - `AnthropicTask` extends `AgenticTask` with Anthropic SDK types. Two static factories: `from()` (new task) and `resume()` (continue existing)
-- `AnthropicEncoder` — standalone class (no interface). Handles all Anthropic-specific conversions: request building, `toStopReason`, `toToolCalls`, `spawn_agent` detection, tool filtering by `AgentTool` actions, journal entry creation, usage tracking
+- `AnthropicEncoder` — standalone class (no interface). Handles all Anthropic-specific conversions: request building, `toStopReason`, `toToolCalls`, `spawn_agent` detection, tool filtering by `AgentTool` actions, journal entry creation, usage tracking. Marks the last tool with `cache_control: { type: 'ephemeral' }` to enable Anthropic prompt caching for tool definitions.
 
 ### Utilities (`src/utils/`, `src/config/`)
 
 - `Logger` / `DotLogger` — structured logging with inline dot output for waiting states
 - `promises` — `isResolved()` helper via `Promise.race`
+- `saveTaskLog` — writes each task's journal as `{agentName}.json` into a given output directory
 - `env` — reads `.env`, resolves paths, exposes `noopDelay`, `mcpConfig`, `builtInTools`
 - `builtins` — `spawn_agent` synthetic MCP tool definition
 
@@ -60,7 +61,9 @@ Claude-specific implementations of the core abstractions.
 
 Loaded at runtime. Each defines: `name`, `description`, `model`, `max_tokens`, `tools` (list of `{ mcp, actions }` objects), `parameters`, and `prompt` (with `{{PARAM}}` interpolation).
 
-Current agents: `orchestrator`, `parser`, `summarizer`, `move-files`, `validator`, `auditor`, `audit-splitter`, `position-analyst`, `tactics-analyst`, `synthesizer`.
+Current agents: `orchestrator`, `parser`, `parser-stripper`, `summarizer`, `move-files`, `validator`, `auditor`, `audit-splitter`, `position-analyst`, `tactics-analyst`, `synthesizer`, `full-analyst`.
+
+`full-analyst` is a one-shot alternative to `synthesizer`. It spawns only `validator` (same as synthesizer), then reads the source file directly and performs all remaining analysis steps inline (summarize, positions, tactics, audit, split, report) without any parsing or stripping sub-agents.
 
 ---
 
@@ -147,6 +150,7 @@ run.ts
         _state = Done
   mcp.close()
   writeFileSync('output/log.txt', logger.toString())
+  saveTaskLog(taskList, 'output/')   → writes {agentName}.json per task
   aggregate usage across taskList
 ```
 

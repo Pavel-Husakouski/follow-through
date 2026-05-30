@@ -29,7 +29,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
     usage: TokenUsage = null;
     readonly logger: Logger;
 
-    protected readonly journal: TJournalEntry[];
+    readonly journal: TJournalEntry[];
 
     protected constructor(name: string, journal: TJournalEntry[], logger: Logger) {
         this.name = name;

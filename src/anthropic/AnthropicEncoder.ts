@@ -1,5 +1,6 @@
 import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js';
 import type {
+    CacheControlEphemeral,
     Message,
     MessageCreateParamsNonStreaming,
     MessageParam,
@@ -65,13 +66,21 @@ export class AnthropicEncoder {
     toAnthropicTools(agentTools: AgentTool[], mcpTools: McpTool[]): Tool[] {
         const allowed = new Set(agentTools.flatMap((entry) => entry.actions));
 
-        return mcpTools
+        const tools = mcpTools
             .filter((t) => allowed.has(t.name))
             .map((t) => ({
                 name: t.name,
                 description: t.description ?? '',
                 input_schema: t.inputSchema as Tool['input_schema'],
+                cache_control: null
             }));
+
+        if (tools.length > 0) {
+            const cacheControl: CacheControlEphemeral = { type: 'ephemeral' };
+            tools[tools.length - 1] = { ...tools[tools.length - 1], cache_control: cacheControl };
+        }
+
+        return tools;
     }
 
     createInitialUsage(): TokenUsage {

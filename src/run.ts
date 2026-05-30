@@ -2,7 +2,7 @@ import { config } from 'dotenv';
 import path from 'node:path';
 import { Agent, AgenticTask, mcpConnect, System, TaskDefinition } from './core';
 import { loadEnv } from './config/env';
-import { DotLogger } from './utils';
+import { DotLogger, saveTaskLog } from './utils';
 import { AnthropicEncoder, AnthropicTask } from './anthropic';
 import { readFileSync } from 'fs';
 import yaml from 'js-yaml';
@@ -40,8 +40,8 @@ async function main(): Promise<void> {
             env.agentDefPath,
             'synthesizer',
             {
-                SOURCE_FILE: env.resolveData('input/test.md'),
-                OUTPUT_DIR: env.resolveData('output'),
+                SOURCE_FILE: env.resolveData('input/y.txt'),
+                OUTPUT_DIR: env.resolveData('output2'),
             },
             tools,
         ),
@@ -56,6 +56,8 @@ async function main(): Promise<void> {
     await mcp.close();
 
     writeFileSync(env.resolveData('output/log.txt'), logger.toString());
+
+    saveTaskLog(taskList, env.resolveData('output'));
 
     const usage = taskList.reduce((acc, task) => encoder.addUsage(acc, task.usage), encoder.createInitialUsage());
 
