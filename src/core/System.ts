@@ -1,7 +1,7 @@
 import { setTimeout } from 'timers/promises';
 import { AgenticTask, TaskState } from './AgenticTask';
 import { Env } from '../config/env';
-import { isResolved, Logger } from '../utils';
+import { BufferedLogger, isResolved, Logger } from '../utils';
 import { SystemCall } from './SystemCall';
 import { CallAgent, CallModel, CallTool, RawToolResult } from './Calls';
 import { TaskFactory } from './TaskFactory';
@@ -19,10 +19,10 @@ export class System {
         this.factory = factory;
     }
 
-    static run(drivers: SystemResources, logger: Logger, factory: TaskFactory, initialTasks: AgenticTask[]) {
+    static from(drivers: SystemResources, logger: Logger, factory: TaskFactory) {
         const system = new System(drivers, logger, factory);
 
-        return system.run(initialTasks);
+        return system;
     }
 
     protected async onLoopEnd(): Promise<void> {}
@@ -32,7 +32,7 @@ export class System {
     protected readonly resultMap = new Map<AgenticTask, Promise<any>>();
 
     protected idCounter = 0;
-    protected readonly taskList: AgenticTask<any>[] = [];
+    protected readonly taskList: AgenticTask[] = [];
 
     drivers: SystemResources;
     protected readonly logger: Logger;
@@ -132,5 +132,9 @@ export class System {
 
     protected onSystemCall(call: SystemCall): Promise<any> {
         return call.execute(this);
+    }
+
+    create(rootAgentName: string, parameters: Record<string, any>, rootLogger: BufferedLogger) {
+        return this.factory.create(rootAgentName, parameters, rootLogger);
     }
 }

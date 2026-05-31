@@ -4,6 +4,7 @@ import { Logger } from '../utils';
 import { toDefinition } from '../config/definitions';
 import { AnthropicEncoder } from './AnthropicEncoder';
 import { AnthropicTask } from './AnthropicTask';
+import { Env } from '../config/env';
 
 class TaskLedger {
     readonly tasks: AnthropicTask[] = [];
@@ -44,5 +45,11 @@ export class AnthropicTaskFactory implements TaskFactory {
 
     tasksFor(logger: Logger): AnthropicTask[] {
         return this.ledger.with(logger);
+    }
+
+    static from(env: Env, agents: Record<string, Agent>, mcpTools: McpTool[]) {
+        const tools = [...mcpTools, ...Object.values(env.builtInTools)];
+
+        return new AnthropicTaskFactory(agents, tools);
     }
 }
