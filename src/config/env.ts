@@ -5,10 +5,8 @@ export type Env = ReturnType<typeof loadEnv>;
 
 export function loadEnv(proc = process.env) {
     const { agentDefPath, mcpServersPath, dataPath, noopDelay } = extractVars(proc);
-    const resolveData = (x: string) => path.resolve(dataPath, x);
 
     return {
-        resolveData,
         agentDefPath,
         mcpServersPath,
         dataPath,

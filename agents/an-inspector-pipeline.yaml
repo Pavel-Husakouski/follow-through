@@ -47,34 +47,28 @@ prompt: |
 
   Wait for the agent to finish before proceeding.
 
-  ### Strip
-
-  Spawn the `parser-stripper` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed.md
-  - TARGET_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
-
   ### Summarize
 
   Spawn the `summarizer` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed.md
   - TARGET_FILE : {{OUTPUT_DIR}}/summary.md
 
   ### Analyze positions
 
   Spawn the `profiler` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed.md
   - TARGET_FILE : {{OUTPUT_DIR}}/positions.md
 
   ### Analyze tactics
 
   Spawn the `tactician` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed.md
   - TARGET_FILE : {{OUTPUT_DIR}}/tactics.md
 
   ### Audit
 
   Spawn the `auditor` agent with:
-  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed-stripped.md
+  - SOURCE_FILE : {{OUTPUT_DIR}}/parsed.md
   - TARGET_FILE : {{OUTPUT_DIR}}/audit.md
 
   ### Split audit
@@ -101,7 +95,6 @@ prompt: |
   ## Output Files
   - validation.md
   - parsed.md
-  - parsed-stripped.md
   - summary.md
   - positions.md
   - tactics.md

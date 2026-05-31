@@ -1,33 +1,26 @@
 import { setTimeout } from 'timers/promises';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { AgenticTask, TaskState } from './AgenticTask';
 import { Env } from '../config/env';
 import { isResolved, Logger } from '../utils';
 import { SystemCall } from './SystemCall';
 import { CallAgent, CallModel, CallTool, RawToolResult } from './Calls';
+import { TaskFactory } from './TaskFactory';
 
-export interface SystemResourcesInit {
-    mcp: Client;
+export interface SystemResources {
     env: Env;
-    logger?: Logger;
-
-    subTasks: (caller: AgenticTask, name: string, parameters: Record<string, string>) => AgenticTask;
-}
-
-export interface SystemResources extends SystemResourcesInit {
     callTool(call: CallTool, system: System): Promise<RawToolResult>;
-    callAgent(call: CallAgent, system: System): Promise<RawToolResult>;
     callModel(call: CallModel, system: System): Promise<unknown>;
 }
 
 export class System {
-    private constructor(drivers: SystemResources, logger: Logger) {
+    private constructor(drivers: SystemResources, logger: Logger, factory: TaskFactory) {
         this.drivers = drivers;
         this.logger = logger;
+        this.factory = factory;
     }
 
-    static run(drivers: SystemResources, logger: Logger, initialTasks: AgenticTask[]) {
-        const system = new System(drivers, logger);
+    static run(drivers: SystemResources, logger: Logger, factory: TaskFactory, initialTasks: AgenticTask[]) {
+        const system = new System(drivers, logger, factory);
 
         return system.run(initialTasks);
     }
@@ -43,9 +36,21 @@ export class System {
 
     drivers: SystemResources;
     protected readonly logger: Logger;
+    protected readonly factory: TaskFactory;
 
     newTask(task: AgenticTask) {
         this.taskList.unshift(task.start(this.idCounter++));
+    }
+
+    async spawn(call: CallAgent): Promise<RawToolResult> {
+        const subTask = this.factory.create(call.agentName, call.parameters, call.task.logger);
+        this.newTask(subTask);
+
+        call.task.logger.log(`[spawn_agent] waiting ← ${call.agentName}`);
+        const result = await subTask.result;
+        call.task.logger.log(`[spawn_agent] done ← ${call.agentName}`);
+
+        return { content: result };
     }
 
     async run(initialTaskList: AgenticTask[]) {

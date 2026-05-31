@@ -25,11 +25,12 @@ export class AnthropicTask extends AgenticTask<MessageCreateParamsNonStreaming, 
         this.usage = this.encoder.createInitialUsage();
     }
 
-    static from(definition: TaskDefinition, encoder: AnthropicEncoder, logger: Logger) {
-        return AnthropicTask.resume(definition, encoder, logger);
+    static from(definition: TaskDefinition, logger: Logger) {
+        return AnthropicTask.resume(definition, logger);
     }
 
-    static resume(definition: TaskDefinition, encoder: AnthropicEncoder, logger: Logger) {
+    static resume(definition: TaskDefinition, logger: Logger) {
+        const encoder = new AnthropicEncoder();
         const tools = encoder.toAnthropicTools(definition.agent.tools, definition.tools);
         const agent = Agent.from(definition.agent, definition.values);
         const journal = encoder.createJournal(agent, definition.journal);

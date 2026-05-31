@@ -25,7 +25,7 @@ export class CallAgent extends ToolCall {
     }
 
     execute(system: System) {
-        return system.drivers.callAgent(this, system);
+        return system.spawn(this);
     }
 
     toResultEntry(raw: RawToolResult) {
