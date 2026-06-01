@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-05-30 (session 45)_
+> _Last updated: 2026-06-01 (session 46)_
 
 ---
 

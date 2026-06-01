@@ -1,18 +1,32 @@
 import { CallModel, CallTool, RawToolResult, System, SystemResources } from './core';
 import { Client } from '@modelcontextprotocol/sdk/client';
-import { Env } from './config/env';
+import { Env, ServerConfig } from './config/env';
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources';
 import Anthropic from '@anthropic-ai/sdk';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio';
 
 export class Drivers implements SystemResources {
     readonly env: Env;
-    private readonly mcp: Client;
+    private readonly mcpClient: Client;
     private readonly anthropic: Anthropic;
 
     private constructor(env: Env, mcp: Client) {
         this.env = env;
-        this.mcp = mcp;
+        this.mcpClient = mcp;
         this.anthropic = new Anthropic();
+    }
+
+    static async mcpConnect(config: ServerConfig) {
+        const transport = new StdioClientTransport({ command: config.command, args: config.args, stderr: 'pipe' });
+        const client = new Client({ name: 'runner', version: '1.0.0' }, { capabilities: {} });
+        await client.connect(transport);
+
+        const { tools } = await client.listTools();
+
+        return {
+            client,
+            tools,
+        };
     }
 
     static from(env: Env, mcp: Client): Drivers {
@@ -20,7 +34,7 @@ export class Drivers implements SystemResources {
     }
 
     close(): Promise<void> {
-        return this.mcp.close();
+        return this.mcpClient.close();
     }
 
     async callModel(call: CallModel, system: System): Promise<Message> {
@@ -41,7 +55,7 @@ export class Drivers implements SystemResources {
         call.task.logger.log(`[tool] ${call.name}`);
 
         try {
-            const result = await this.mcp.callTool({
+            const result = await this.mcpClient.callTool({
                 name: call.name,
                 arguments: call.args,
             });

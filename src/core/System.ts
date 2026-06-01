@@ -1,7 +1,7 @@
 import { setTimeout } from 'timers/promises';
 import { AgenticTask, TaskState } from './AgenticTask';
 import { Env } from '../config/env';
-import { BufferedLogger, isResolved, Logger } from '../utils';
+import { isResolved, Logger } from '../utils';
 import { SystemCall } from './SystemCall';
 import { CallAgent, CallModel, CallTool, RawToolResult } from './Calls';
 import { TaskFactory } from './TaskFactory';
@@ -38,13 +38,18 @@ export class System {
     protected readonly logger: Logger;
     protected readonly factory: TaskFactory;
 
-    newTask(task: AgenticTask) {
+    schedule(task: AgenticTask) {
         this.taskList.unshift(task.start(this.idCounter++));
     }
 
+    createTask(agentName: string, parameters: Record<string, any>, logger: Logger) {
+        return this.factory.create(agentName, parameters, logger);
+    }
+
     async spawn(call: CallAgent): Promise<RawToolResult> {
-        const subTask = this.factory.create(call.agentName, call.parameters, call.task.logger);
-        this.newTask(subTask);
+        const subTask = this.createTask(call.agentName, call.parameters, call.task.logger);
+
+        this.schedule(subTask);
 
         call.task.logger.log(`[spawn_agent] waiting ← ${call.agentName}`);
         const result = await subTask.result;
@@ -57,7 +62,7 @@ export class System {
         let steps = 0;
 
         for (const task of initialTaskList) {
-            this.newTask(task);
+            this.schedule(task);
         }
 
         while (true) {
@@ -105,7 +110,7 @@ export class System {
         }
     }
 
-    private async nextTask(taskList: AgenticTask<any>[]) {
+    private async nextTask(taskList: AgenticTask[]) {
         for (let i = 0; i < taskList.length; i++) {
             const task = taskList[i];
 
@@ -132,9 +137,5 @@ export class System {
 
     protected onSystemCall(call: SystemCall): Promise<any> {
         return call.execute(this);
-    }
-
-    create(rootAgentName: string, parameters: Record<string, any>, rootLogger: BufferedLogger) {
-        return this.factory.create(rootAgentName, parameters, rootLogger);
     }
 }

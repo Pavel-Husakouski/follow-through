@@ -1,4 +1,4 @@
-name: an-inspector-pipeline
+name: an-inspector-parsed
 description: Orchestrates the full discussion analysis pipeline for a single input file. Validates, parses, analyzes positions and tactics, audits, splits the audit, and compiles a final report. All output in English.
 
 model: claude-haiku-4-5-20251001
