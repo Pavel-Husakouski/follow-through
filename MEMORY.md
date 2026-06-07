@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-06-01 (session 46)_
+> _Last updated: 2026-06-07 (session 47)_
 
 ---
 
@@ -38,7 +38,7 @@ Protocol-agnostic scheduling and abstractions. No Anthropic imports.
 - `System` — cooperative scheduler. Private constructor + `static run(drivers, logger, factory, initialTasks)` factory. Owns the task list, a `resultMap` of pending promises, a `TaskFactory`, and the main loop that picks the next ready task and feeds results via `task.step(result)`. The `spawn(call: CallAgent)` method (sub-agent spawning: `factory.create` + `newTask` + await `subTask.result`) lives here — it is scheduler work, not vendor I/O, so `CallAgent.execute` dispatches to `system.spawn(this)` rather than out to a driver
 - `TaskFactory` — vendor-neutral interface (`create`/`tasksFor`/`usage`, all in terms of `AgenticTask`/`TokenUsage`) that `System` and `run.ts` depend on; `AnthropicTaskFactory` implements it. `SystemResources` is now just `env` + `callTool` + `callModel`
 - `AgenticTask` — generic base class for all agent tasks. Owns the `agenticLoop()` generator (JS coroutine) and `TaskState` lifecycle. Subclasses implement abstract hooks directly (no separate Driver interface)
-- `SystemCall` / `Calls` — command pattern. Each `SystemCall` subclass knows how to `execute(system)` itself. `CallModel`/`CallTool` dispatch *out* to the driver (`system.drivers.callModel/callTool`); `CallAgent` dispatches *into* the scheduler (`system.spawn(this)`) because spawning is scheduler work, not vendor I/O. `ToolCall` adds `toResultEntry(raw)` for converting raw results back to protocol-specific types
+- `SystemCall` / `Calls` — command pattern. Each `SystemCall` subclass knows how to `execute(system)` itself. `CallModel`/`CallTool` dispatch *out* to the driver (`system.drivers.callModel/callTool`); `CallAgent` dispatches *into* the scheduler (`system.spawn(this)`) because spawning is scheduler work, not vendor I/O. `CallBatch` wraps a `ToolCall[]` and fans them out via `Promise.all` — one yield dispatches all tool calls in parallel and returns `RawToolResult[]`. `ToolCall` adds `toResultEntry(raw)` for converting raw results back to protocol-specific types
 - `Agent` — agent config value object. Static factories: `from()` (applies `{{PARAM}}` prompt interpolation), `toValues()` (validates and maps spawn-time parameters). Also hosts `substituteParameters()` static helper
 - `Definitions` — `StopReason` enum, `TaskDefinition` value type (`agent`, `tools`, `values`, `journal`)
 - `TaskFactory` — vendor-neutral task-creation interface (see `System` above)
@@ -48,7 +48,7 @@ Protocol-agnostic scheduling and abstractions. No Anthropic imports.
 
 Claude-specific implementations of the core abstractions.
 
-- `AnthropicTask` extends `AgenticTask` with Anthropic SDK types. Two static factories: `from(definition, logger)` (new task) and `resume(definition, logger)` (continue existing). Both construct their own stateless `AnthropicEncoder` internally — callers no longer thread an encoder through
+- `AnthropicTask` extends `AgenticTask` with Anthropic SDK types. Two static factories: `from(definition, logger)` (new task) and `resume(definition, logger)` (continue existing). Both construct their own stateless `AnthropicEncoder` internally — callers no longer thread an encoder through. `onBatchToolResult` collects all `ToolResultBlockParam` blocks from the batch and pushes a single journal entry (one user message with N tool_result blocks, as required by the Anthropic API)
 - `AnthropicEncoder` — standalone class (no interface). Handles all Anthropic-specific conversions: request building, `toStopReason`, `toToolCalls`, `spawn_agent` detection, tool filtering by `AgentTool` actions, journal entry creation, usage tracking. Marks the last tool with `cache_control: { type: 'ephemeral' }` to enable Anthropic prompt caching for tool definitions.
 
 ### Utilities (`src/utils/`, `src/config/`)
@@ -80,8 +80,9 @@ The loop lives in the base class. It calls abstract methods (`createRequest`, `t
 
 ```
 step() yields CallModel   →  System dispatches via call.execute(system) → drivers.callModel(call)
-step() yields CallTool     →  System dispatches via call.execute(system) → drivers.callTool(call)
-step() yields CallAgent    →  System dispatches via call.execute(system) → system.spawn(call)
+step() yields CallBatch    →  System dispatches via call.execute(system) → Promise.all over all sub-calls
+                               CallBatch.execute() fans out: CallTool → drivers.callTool / CallAgent → system.spawn
+                               Returns RawToolResult[] — all results in one shot
 
 CallModel/CallTool.execute() call the matching Drivers method; CallAgent.execute() calls system.spawn().
 ToolCall.toResultEntry(raw) converts raw tool/agent results back to protocol-specific types.

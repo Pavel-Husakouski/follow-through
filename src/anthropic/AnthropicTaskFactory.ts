@@ -47,7 +47,7 @@ export class AnthropicTaskFactory implements TaskFactory {
         return this.ledger.with(logger);
     }
 
-    static from(env: Env, agents: Record<string, Agent>, mcpTools: McpTool[]) {
+    static from(env: Env, agents: Record<string, Agent>, mcpTools: McpTool[]): TaskFactory {
         const tools = [...mcpTools, ...Object.values(env.builtInTools)];
 
         return new AnthropicTaskFactory(agents, tools);

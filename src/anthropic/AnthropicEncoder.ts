@@ -55,8 +55,8 @@ export class AnthropicEncoder {
         return { role: 'assistant', content: response.content };
     }
 
-    toToolResultEntry(toolResult: unknown): MessageParam {
-        return { role: 'user', content: [toolResult as ToolResultBlockParam] };
+    toToolResultEntry(toolResults: ToolResultBlockParam[]): MessageParam {
+        return { role: 'user', content: toolResults };
     }
 
     toMalformedToolCallEntries(response: Message): MessageParam[] {

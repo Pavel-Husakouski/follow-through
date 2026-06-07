@@ -1,5 +1,5 @@
 import { SystemCall } from './SystemCall';
-import { CallAgent, CallModel, CallTool, RawToolResult, ToolCall } from './Calls';
+import { CallAgent, CallBatch, CallModel, CallTool, RawToolResult, ToolCall } from './Calls';
 import { Logger } from '../utils';
 import { StopReason } from './Definitions';
 
@@ -19,7 +19,7 @@ export interface TokenUsage {
     [extra: string]: number;
 }
 
-export type StepInput<TResponse> = TResponse | RawToolResult;
+export type StepInput<TResponse> = TResponse | RawToolResult[];
 
 export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any> {
     name: string = null;
@@ -77,13 +77,11 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
                 case StopReason.ToolUse: {
                     const calls = this.toToolCalls(response);
 
-                    for (const call of calls) {
-                        this._state = TaskState.Blocked;
-                        const raw = (yield call) as RawToolResult;
-                        this._state = TaskState.Running;
+                    this._state = TaskState.Blocked;
+                    const raws = (yield CallBatch.from(calls)) as RawToolResult[];
+                    this._state = TaskState.Running;
 
-                        this.onToolResult(call, raw);
-                    }
+                    this.onBatchToolResult(calls, raws);
                     continue;
                 }
                 case StopReason.Continue:
@@ -147,7 +145,7 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     protected abstract onMalformedToolCall(response: TResponse): void;
 
-    protected abstract onToolResult(call: ToolCall, result: RawToolResult): void;
+    protected abstract onBatchToolResult(calls: ToolCall[], results: RawToolResult[]): void;
 
     protected abstract onModelResponse(response: TResponse): void;
 

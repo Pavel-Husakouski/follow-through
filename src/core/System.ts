@@ -19,7 +19,7 @@ export class System {
         this.factory = factory;
     }
 
-    static from(drivers: SystemResources, logger: Logger, factory: TaskFactory) {
+    static from(drivers: SystemResources, factory: TaskFactory, logger: Logger) {
         const system = new System(drivers, logger, factory);
 
         return system;

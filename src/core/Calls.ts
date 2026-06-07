@@ -56,6 +56,20 @@ export class CallTool extends ToolCall {
     }
 }
 
+export class CallBatch extends SystemCall {
+    protected constructor(public readonly calls: ToolCall[]) {
+        super();
+    }
+
+    static from(calls: ToolCall[]) {
+        return new CallBatch(calls);
+    }
+
+    execute(system: System): Promise<RawToolResult[]> {
+        return Promise.all(this.calls.map((call) => call.execute(system)));
+    }
+}
+
 export class CallModel extends SystemCall {
     protected constructor(
         readonly task: AgenticTask,

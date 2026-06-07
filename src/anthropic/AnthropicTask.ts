@@ -62,10 +62,10 @@ export class AnthropicTask extends AgenticTask<MessageCreateParamsNonStreaming, 
         return this.encoder.toRefuseReason(response);
     }
 
-    protected onToolResult(call: ToolCall, raw: RawToolResult) {
-        const result = call.toResultEntry(raw);
+    protected onBatchToolResult(calls: ToolCall[], raws: RawToolResult[]) {
+        const blocks = calls.map((call, i) => call.toResultEntry(raws[i]) as ToolResultBlockParam);
 
-        this.journal.push(this.encoder.toToolResultEntry(result));
+        this.journal.push(this.encoder.toToolResultEntry(blocks));
     }
 
     protected toToolCalls(response: Message): ToolCall[] {

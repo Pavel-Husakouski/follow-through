@@ -39,10 +39,10 @@ async function main(): Promise<void> {
 }
 
 async function run(specs: RootAgentSpecs[], agents: Record<string, Agent>, env: Env, logger: Logger) {
-    const { client: mcpClient, tools: mcpTools } = await Drivers.mcpConnect(env.mcpConfig.filesystem);
-    const drivers = Drivers.from(env, mcpClient);
-    const factory: TaskFactory = AnthropicTaskFactory.from(env, agents, mcpTools);
-    const system = System.from(drivers, logger, factory);
+    const { client, tools} = await Drivers.mcpConnect(env.mcpConfig.filesystem);
+    const drivers = Drivers.from(env, client);
+    const factory = AnthropicTaskFactory.from(env, agents, tools);
+    const system = System.from(drivers, factory, logger);
 
     const roots = specs.map((spec) => {
         const rootLogger = new BufferedLogger(logger);
@@ -59,7 +59,7 @@ async function run(specs: RootAgentSpecs[], agents: Record<string, Agent>, env: 
 
     logger.log(`[System] Total token usage: ${JSON.stringify(factory.usage())}`);
 
-    await mcpClient.close();
+    await client.close();
 }
 
 interface RootAgentSpecs {
