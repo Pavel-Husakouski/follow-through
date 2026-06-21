@@ -27,10 +27,17 @@ export class AnthropicEncoder {
     }
 
     toUsage(response: Message): TokenUsage {
+        const input = response.usage.input_tokens;
+        const output = response.usage.output_tokens;
+        const cacheCreation = response.usage.cache_creation_input_tokens ?? 0;
+        const cacheRead = response.usage.cache_read_input_tokens ?? 0;
+
         return {
-            input: response.usage.input_tokens,
-            output: response.usage.output_tokens,
-            total: response.usage.input_tokens + response.usage.output_tokens,
+            input,
+            output,
+            cacheCreation,
+            cacheRead,
+            total: input + output + cacheCreation + cacheRead,
         };
     }
 
@@ -84,7 +91,7 @@ export class AnthropicEncoder {
     }
 
     createInitialUsage(): TokenUsage {
-        return { input: 0, output: 0, total: 0 };
+        return { input: 0, output: 0, cacheCreation: 0, cacheRead: 0, total: 0 };
     }
 
     createJournal(agent: Agent, prior: readonly MessageParam[]): MessageParam[] {

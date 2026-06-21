@@ -12,13 +12,13 @@ if (roots.length === 0) {
 const dataDir = path.resolve(import.meta.dirname, '../data');
 const DELTA = /\[model\] delta usage: (\{.*\})/;
 
-const grand = { input: 0, output: 0, total: 0 };
+const grand = { input: 0, output: 0, cacheCreation: 0, cacheRead: 0, total: 0 };
 
 for (const root of roots) {
     const dir = path.join(dataDir, root);
     const log = readFileSync(path.join(dir, 'log.txt'), 'utf8');
 
-    const sum = { input: 0, output: 0, total: 0 };
+    const sum = { input: 0, output: 0, cacheCreation: 0, cacheRead: 0, total: 0 };
     let calls = 0;
     for (const line of log.split('\n')) {
         const m = line.match(DELTA);
@@ -26,12 +26,16 @@ for (const root of roots) {
         const u = JSON.parse(m[1]);
         sum.input += u.input;
         sum.output += u.output;
+        sum.cacheCreation += u.cacheCreation ?? 0;
+        sum.cacheRead += u.cacheRead ?? 0;
         sum.total += u.total;
         calls++;
     }
 
     grand.input += sum.input;
     grand.output += sum.output;
+    grand.cacheCreation += sum.cacheCreation;
+    grand.cacheRead += sum.cacheRead;
     grand.total += sum.total;
 
     const usagePath = path.join(dir, 'usage.json');
