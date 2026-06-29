@@ -3,7 +3,7 @@
 > This document specifies **measurement only**: capturing the cache fields the
 > Anthropic API already returns and surfacing them through the existing usage
 > plumbing. It is the prerequisite for the cost claim in
-> [`001-fork-join.md`](001-fork-join.md) — that document's whole case rests on a
+> [`002-1-flows.md`](002-1-flows.md) — that document's whole case rests on a
 > token comparison we currently **cannot observe**, because the accounting
 > throws the cache numbers away. This adds no caching behaviour; it makes the
 > caching we already do (and will do) visible.
@@ -40,7 +40,7 @@ currently invisible. Worse, `input_tokens` from the API is **only the uncached
 remainder** — the true input volume is `input + cache_creation + cache_read` — so
 the reported `total` already undercounts the prompt size whenever caching fires.
 
-And it blocks [`001-fork-join.md`](001-fork-join.md). Stage 0 of that plan is
+And it blocks [`002-1-flows.md`](002-1-flows.md). Stage 0 of that plan is
 literally "prove the cache" by comparing measured tokens against the single-shot
 and current-pipeline baselines. The load-bearing signal is
 `cache_read_input_tokens` rising while uncached `input` stays small. With the
@@ -124,7 +124,7 @@ understates the real prompt.
 After: `total = input + output + cacheCreation + cacheRead` — the actual volume of
 tokens moved. This is not a regression of historical numbers so much as a
 correction: today only the tools tail is cached, so the delta is small; once
-[`001-fork-join.md`](001-fork-join.md) caches the shared prefix, `total` reflects
+[`002-1-flows.md`](002-1-flows.md) caches the shared prefix, `total` reflects
 the full picture instead of hiding it.
 
 `total` deliberately stays a **raw token count**, not a cost figure. Cost weighting
@@ -146,14 +146,14 @@ produces cache reads):
 - `node scripts/infer-usage.mjs <root>` prints the cache columns and still reports
   `OK` on the `total` cross-check.
 
-Once this lands, the [`001-fork-join.md`](001-fork-join.md) Stage 0 experiment has
+Once this lands, the [`002-1-flows.md`](002-1-flows.md) Stage 0 experiment has
 a real signal to measure against its baselines.
 
 ## Optional extensions
 
 - **Cost helper.** A function pricing a `TokenUsage` per model (e.g. Opus 4.8 at
   $5/1M input, $25/1M output, cache read ~0.1×, cache write ~1.25×) would turn the
-  raw counts into the dollar comparison [`001-fork-join.md`](001-fork-join.md)
+  raw counts into the dollar comparison [`002-1-flows.md`](002-1-flows.md)
   reasons about. Deferred because it needs a per-model rate table.
 
 - **Count `onContinue` usage.** `onContinue` (src/anthropic/AnthropicTask.ts:53-57)
@@ -164,5 +164,5 @@ a real signal to measure against its baselines.
 ## Out of scope
 
 The message-level `cache_control` prefix breakpoint and the loader/snapshot fork
-path (the Required changes and Stage 0 of [`001-fork-join.md`](001-fork-join.md)).
+path (the Required changes and Stage 0 of [`002-1-flows.md`](002-1-flows.md)).
 That work *creates* the savings; this document only makes them measurable.

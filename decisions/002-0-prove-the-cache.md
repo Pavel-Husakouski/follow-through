@@ -1,12 +1,12 @@
-# Prove the Cache (001 Stage 0)
+# Prove the Cache (002-0)
 
 > This document is the concrete experiment plan for **Stage 0** of
-> [`001-fork-join.md`](001-fork-join.md): run a real workload through a
+> [`002-1-flows.md`](002-1-flows.md): run a real workload through a
 > **loader → forks** path on the current codebase, measure the token counters,
 > and confirm the shared source prefix is billed at cache-read rates before any
-> framework ([`000-dedicated-flow.md`](000-dedicated-flow.md)) is built on top.
+> framework ([`002-1-flows.md`](002-1-flows.md)) is built on top.
 > It depends on the cache-field capture specified in
-> [`002-cache-token-accounting.md`](002-cache-token-accounting.md) — without that,
+> [`000-cache-token-accounting.md`](000-cache-token-accounting.md) — without that,
 > the experiment has nothing to read.
 
 ## Problem
@@ -42,7 +42,7 @@ regardless.
 
 The experiment is judged purely on measured token counters against the existing
 single-shot and current-pipeline baselines. If the cache fires and the economics
-hold, proceed to [`000-dedicated-flow.md`](000-dedicated-flow.md) Stage 1. If
+hold, proceed to [`002-1-flows.md`](002-1-flows.md) Stage 1. If
 not, stop and diagnose here.
 
 ## What the code does today, and what must change
@@ -52,7 +52,7 @@ Verified against the current source.
 ### Prerequisite — capture the cache fields (minimal 002)
 
 This is the measurement prerequisite, specified fully in
-[`002-cache-token-accounting.md`](002-cache-token-accounting.md). The minimum
+[`000-cache-token-accounting.md`](000-cache-token-accounting.md). The minimum
 slice needed for Stage 0:
 
 1. **Extend `TokenUsage`** (`src/core/AgenticTask.ts:15-20`) with
@@ -73,14 +73,14 @@ field-agnostic, so the new fields propagate with no further change.
    to the existing tools breakpoint (Anthropic allows up to 4). For this
    experiment the marker is applied only on the fork path (in the fork journal
    builder below), so normal runs are unperturbed; the unconditional version in
-   `createRequest` is [`001-fork-join.md`](001-fork-join.md)'s required change.
+   `createRequest` is [`002-1-flows.md`](002-1-flows.md)'s required change.
 
 5. **Fork journal builder.** `createJournal` (`:90-99`) returns `[...prior]`
    verbatim and **never appends the instruction** when `prior` is present, so
    forks cannot use it. Add `createForkJournal(snapshot, instruction)` that
    returns `snapshot + { role:'user', content:[{ type:'text', text: instruction }] }`
    and stamps the breakpoint on the snapshot's last block. This is the exact
-   primitive 000 Stage 1 will productize.
+   primitive 002-2 Stage 1 will productize.
 
 ### The harness (disposable)
 
@@ -119,7 +119,7 @@ the harness, not through the normal factory path.
 
 Use `data/input/d.txt` (~125 KB, roughly 30K tokens) as the shared source. It is
 a bigger, unambiguous cache signal than the ~15K reference in
-[`001-fork-join.md`](001-fork-join.md), and it is the same input the existing
+[`002-1-flows.md`](002-1-flows.md), and it is the same input the existing
 `an-inspector-oneshot` and `an-inspector-parsed-parallel` runs use, so totals are
 directly comparable to those baselines.
 
@@ -168,7 +168,7 @@ drift across forks (cache-key break), or the 5-minute TTL / write race.
   scheme to current-pipeline economics. Sharing the loader's agent prevents this
   by construction.
 - **Scope overlap with 002.** Changes 1-3 are the minimal first slice of
-  [`002-cache-token-accounting.md`](002-cache-token-accounting.md). They can
+  [`000-cache-token-accounting.md`](000-cache-token-accounting.md). They can
   instead be landed as that document's full Stage 1 first; either way they must
   precede the proof.
 
@@ -181,6 +181,6 @@ Ordered, smallest blocking step first:
 2. **Add `createForkJournal` and the message breakpoint** (changes 4-5).
 3. **Add the loader agent and the harness** (changes 6-7).
 4. **Run the baselines and the proof, fill in the success table, and decide.**
-   If it passes, the hard part of [`001-fork-join.md`](001-fork-join.md) is
-   settled and [`000-dedicated-flow.md`](000-dedicated-flow.md) Stage 1 becomes
+   If it passes, the hard part of [`002-1-flows.md`](002-1-flows.md) is
+   settled and [`002-1-flows.md`](002-1-flows.md) Stage 1 becomes
    low-risk re-expression of working behavior.

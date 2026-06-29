@@ -1,4 +1,4 @@
-// Prove the cache (decision 004, Stage 0).
+// Prove the cache (decision 002-0-prove-the-cache, Stage 0).
 //
 // Runs a loader once to pull the source into a real journal, then forks N children
 // off that journal snapshot with a cache breakpoint stamped on the loader's last
@@ -8,7 +8,7 @@
 //
 // Disposable harness. The only production code it relies on is the cache-field
 // capture (cacheCreation / cacheRead) already wired into TokenUsage. The fork-journal
-// builder lives here on purpose — 000/001 productize it later; the proof must not.
+// builder lives here on purpose — 002-1/002-2 productize it later; the proof must not.
 //
 // Usage: npx tsx scripts/prove-cache.ts [source-file] [fork-count]
 import { config } from 'dotenv';
@@ -26,7 +26,7 @@ config({ path: path.resolve(__dirname, '../.env') });
 
 const env = loadEnv(process.env);
 
-// Decision 004's workload is data/input/d.txt (~125 KB); in this repo that file is y.txt.
+// Decision 002-0-prove-the-cache's workload is data/input/d.txt (~125 KB); in this repo that file is y.txt.
 const SOURCE_FILE = process.argv[2] ?? path.resolve(env.dataPath, 'input', 'y.txt');
 const FORK_COUNT = process.argv[3] != null ? parseInt(process.argv[3], 10) : 20;
 
