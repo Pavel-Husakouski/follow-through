@@ -42,7 +42,7 @@ rather than code, and are bought at a ~4× premium rather than a discount.
 ## Decision
 
 Introduce a **declarative flow system**. A flow is typed data describing how a
-set of agents run; `System` executes it deterministically. The five flow types:
+set of agents run; `System` executes it deterministically. The six flow types:
 
 | Flow | Meaning |
 |------|---------|
@@ -50,11 +50,12 @@ set of agents run; `System` executes it deterministically. The five flow types:
 | `sequence`      | run steps in order; each finishes before the next |
 | `parallel`      | run branches concurrently, wait for all, **discard** payloads (children produce files) |
 | `parallel_join` | run branches concurrently, **aggregate** their results into a join agent |
-| `fork_join`     | run a loader once, fork children that share its cached journal, aggregate into an optional join |
+| `fork`          | run a loader once, fork children that share its cached journal, **discard** payloads (children produce files) |
+| `fork_join`     | run a loader once, fork children that share its cached journal, **aggregate** their results into a join agent |
 
-`fork_join` is the genuinely new capability and the answer to the cost problem.
-The other four already exist behaviorally today (as orchestrator-prose behavior)
-and are promoted here to typed nodes.
+`fork` and `fork_join` are the genuinely new capability — shared cached fan-out —
+and the answer to the cost problem. The other four already exist behaviorally
+today (as orchestrator-prose behavior) and are promoted here to typed nodes.
 
 A flow is invoked by an agent emitting **one** structured `flow` tool call
 instead of hand-rolling `spawn_agent` calls — or authored statically and run with
@@ -63,40 +64,60 @@ payoff of going declarative.
 
 ## Fan-out and fan-in
 
-The five flows are built from two structural primitives, named here explicitly so
-the rest of the document can refer to them:
+Fan-out and fan-in are **patterns, not flows** — structural properties a flow has,
+not things you invoke. Named here so the rest of the document can refer to them:
 
 - **Fan-out** (1→N): one upstream point spreads into N branches that run
   concurrently.
 - **Fan-in** (N→1): those N results converge into a single downstream agent.
 
-| Flow            | Fan-out                   | Fan-in                  |
-|-----------------|---------------------------|-------------------------|
-| `single`        | —                         | —                       |
-| `sequence`      | —                         | —                       |
-| `parallel`      | yes                       | no — payloads discarded |
-| `parallel_join` | yes                       | yes — `join` agent      |
-| `fork_join`     | yes, over a cached prefix | optional — `join` agent |
+`single` and `sequence` sit off this axis — `single` is the no-fan base case
+(N=1), `sequence` is a linear chain. The other four flows all fan out, and they
+are not four separate mechanisms but points on a **2×2** of two independent axes:
 
-Two properties are deliberate and worth stating outright:
+- **fan-out mode** — *independent* (each branch a fresh agent with its own context)
+  vs *shared/cached* (branches inherit a loader's cached journal).
+- **fan-in** — *none* (branches write files, payloads discarded) vs *join* (results
+  aggregated into one agent).
 
-- **`parallel` is fan-out without fan-in.** It waits for every branch but discards
-  their payloads, because the branches communicate through files, not return
-  values. Use it when there is nothing to aggregate.
-- **`fork_join` is the cached fan-out.** Its branches share the loader's cached
-  journal prefix, so the shared input is billed once at cache-read rates instead
-  of re-billed per branch. That is the entire economic argument of this decision;
-  every other fan-out re-bills shared input once per branch.
+|                           | no fan-in (files only) | fan-in (`join` agent) |
+|---------------------------|------------------------|-----------------------|
+| **independent** fan-out   | `parallel`             | `parallel_join`       |
+| **shared/cached** fan-out | `fork`                 | `fork_join`           |
 
-**Known limitation — fan-out width is static.** In all three fan-out flows the
-branches are enumerated by hand in the flow data (`branches[]`, `forks[]`). There
-is no data-driven fan-out where N is decided at runtime — e.g. "fork once per item
-the loader discovered." For `fork_join` that is the most natural shape (a loader
-reads a source, then forks per section found), but expressing it would change the
+Naming is regular: the base word is the fan-out mode, the `_join` suffix adds
+fan-in — `parallel` : `parallel_join` :: `fork` : `fork_join`.
+
+Three things this grid makes explicit:
+
+- **`parallel_join` and `fork_join` are one shape with a knob flipped.** Their only
+  difference is the fan-out mode (independent vs cached); the fan-in is identical.
+  This is why the caching rules below are framed entirely around the fan-out, never
+  the join.
+- **The cached mode is the entire economic argument of this decision.** In the
+  shared/cached column the loader's input is billed once at cache-read rates
+  instead of re-billed per branch; the independent column re-bills shared input
+  once per branch.
+- **`fork` is the cached counterpart of `parallel`** — cached fan-out with no
+  aggregation ("N questions about one big shared input, each answer to its own
+  file"). It reuses `fork_join`'s loader + `{label, instruction}` fork mechanism
+  and simply omits the join, so it costs nothing beyond `fork_join` to provide.
+
+**Implementation note.** Because the fan-out flows are points on a 2×2, build them
+once along the two axes and expose `parallel` / `parallel_join` / `fork` /
+`fork_join` as **presets**. The named presets preserve `fork_join`'s rigid
+cache guardrails (the `{label, instruction}` schema); raw fan-out / fan-in
+combinators would let callers assemble cache-violating shapes, so they are
+deliberately not exposed.
+
+**Known limitation — fan-out width is static.** In every fan-out flow the branches
+are enumerated by hand in the flow data (`branches[]`, `forks[]`). There is no
+data-driven fan-out where N is decided at runtime — e.g. "fork once per item the
+loader discovered." For `fork_join` that is the most natural shape (a loader reads
+a source, then forks per section found), but expressing it would change the
 loader's output contract (it must emit a structured list) and add templating over
-that list. That is out of scope here and left as a future amendment to
-`fork_join`; the current design requires every fork instruction to be known at
-authoring time.
+that list. That is out of scope here and left as a future amendment to `fork_join`;
+the current design requires every fork instruction to be known at authoring time.
 
 ## The flow invocation surface
 
@@ -136,6 +157,17 @@ Agent names below are placeholders.
   "join": { "agent": "aggregator", "parameters": { "TARGET_FILE": "{{OUT}}/report.md" } } }
 ```
 
+**fork** — like `fork_join` but with no aggregation: the cached forks each write
+their own file, nothing is joined.
+```json
+{ "flow": "fork",
+  "loader": { "agent": "loader", "parameters": { "SOURCE_FILE": "{{OUT}}/a.md" } },
+  "forks": [
+    { "label": "task-1", "instruction": "Produce result 1 and write it to {{OUT}}/1.md." },
+    { "label": "task-2", "instruction": "Produce result 2 and write it to {{OUT}}/2.md." }
+  ] }
+```
+
 **fork_join** — loader runs once (reads source, ends turn → that journal is the
 cached prefix); each fork inherits it and appends **only** its instruction.
 ```json
@@ -156,8 +188,10 @@ LLM.
 
 ### Why fork_join's shape is deliberately asymmetric
 
-The other four flows take children as `{agent, parameters}` — independent agents,
-fresh journals. **fork_join children take `{label, instruction}` only**, because:
+The independent flows (`single`, `sequence`, `parallel`, `parallel_join`) take
+children as `{agent, parameters}` — independent agents, fresh journals. **The
+cached flows (`fork` and `fork_join`) take children as `{label, instruction}`
+only**, because:
 
 - They **share the loader's agent** → one identical `system` prompt across all
   forks (cache-key stability).
@@ -166,7 +200,9 @@ fresh journals. **fork_join children take `{label, instruction}` only**, because
   source.
 
 That asymmetry makes the wrong message ordering *inexpressible*, which is the
-cheapest way to enforce the rule the next section describes.
+cheapest way to enforce the rule the next section describes. (`fork` and
+`fork_join` are identical here; the next section's caching rules govern both —
+`fork` is just `fork_join` without the join.)
 
 ## How caching dictates the fork_join design
 
@@ -297,10 +333,10 @@ already-working flows come last.
 
 ### Stage 1 — flow spine
 
-Just enough dispatcher to invoke one node. No `fork_join`, no parallelism yet.
+Just enough dispatcher to invoke one node. No cached flows, no parallelism yet.
 
 1. **New `flow` builtin** (src/config/builtins.ts, alongside `spawnAgent` at :3)
-   with a discriminated-union `inputSchema` over the five flow types.
+   with a discriminated-union `inputSchema` over the six flow types.
 2. **Recognize `flow` in `AnthropicEncoder.toToolCalls`** (AnthropicEncoder.ts:44,
    where `spawn_agent` is recognized) and build a `CallFlow` (new, src/core/Calls.ts
    next to `CallBatch` at :59).
@@ -310,7 +346,7 @@ Just enough dispatcher to invoke one node. No `fork_join`, no parallelism yet.
 
 Exit: a `single` flow runs end to end through `runFlow`. The chassis exists.
 
-### Stage 2 — fork_join (the value)
+### Stage 2 — fork / fork_join (the value)
 
 Lift the two pieces the proof validated out of `scripts/prove-cache.ts` into
 production, then add the node.
@@ -325,15 +361,16 @@ production, then add the node.
    last block, append `{ role:'user', content:[{type:'text', text: instruction}] }`.
    This replaces the script's `buildForkJournal` and works around `createJournal`
    dropping the instruction.
-6. **`fork_join` node in `runFlow`:** run the loader to `EndTurn`; snapshot
+6. **`fork` / `fork_join` node in `runFlow`:** run the loader to `EndTurn`; snapshot
    `[...loader.journal]` (push-only array, src/core/AgenticTask.ts:34 — a shallow
    copy is a safe immutable snapshot); build each child with the loader's agent +
    `createForkJournal(snapshot, instruction)`; **prime fork #0, then fan out the
-   rest** (write race + TTL); run the optional join over the collected results.
+   rest** (write race + TTL). `fork_join` then runs its join over the collected
+   results; `fork` is the same node with the join omitted — both land here.
 
-Exit: a `fork_join` flow runs in production and the `usage.json` cache counters
-match the 002-0 shape (`cacheRead` dominates fork input). The cost win is now in
-the product, not a script.
+Exit: a `fork_join` (or `fork`) flow runs in production and the `usage.json` cache
+counters match the 002-0 shape (`cacheRead` dominates fork input). The cost win is
+now in the product, not a script.
 
 ### Stage 3 — the remaining flows
 
