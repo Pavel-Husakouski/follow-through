@@ -1,16 +1,17 @@
-import path from 'node:path';
 import { spawnAgent } from './builtins';
 
 export type Env = ReturnType<typeof loadEnv>;
 
 export function loadEnv(proc = process.env) {
-    const { agentDefPath, mcpServersPath, dataPath, noopDelay } = extractVars(proc);
+    const { agentDefPath, mcpServersPath, dataPath, noopDelay, llmBaseUrl, llmApiKey } = extractVars(proc);
 
     return {
         agentDefPath,
         mcpServersPath,
         dataPath,
         noopDelay,
+        llmBaseUrl,
+        llmApiKey,
         mcpConfig: {
             filesystem: {
                 name: 'filesystem',
@@ -35,6 +36,8 @@ function extractVars(proc: typeof process.env) {
     const mcpServersPath = proc.MCP_SERVERS_PATH;
     const dataPath = proc.DATA_PATH;
     const noopDelay = proc.SCHEDULER_NOOP_DELAY !== undefined ? parseInt(proc.SCHEDULER_NOOP_DELAY) : 1000;
+    const llmBaseUrl = proc.LLM_BASE_URL;
+    const llmApiKey = proc.LLM_API_KEY;
 
     if (!agentDefPath) {
         throw new Error('Missing env var: AGENT_DEF_PATH');
@@ -47,5 +50,13 @@ function extractVars(proc: typeof process.env) {
     if (!dataPath) {
         throw new Error('Missing env var: DATA_PATH');
     }
-    return { agentDefPath, mcpServersPath, dataPath, noopDelay };
+
+    if (!llmBaseUrl) {
+        throw new Error('Missing env var: LLM_BASE_URL');
+    }
+
+    if (!llmApiKey) {
+        throw new Error('Missing env var: LLM_API_KEY');
+    }
+    return { agentDefPath, mcpServersPath, dataPath, noopDelay, llmBaseUrl, llmApiKey };
 }
