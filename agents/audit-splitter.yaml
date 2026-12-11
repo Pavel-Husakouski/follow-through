@@ -1,8 +1,7 @@
 name: audit-splitter
 description: Reads a provided audit report and splits it into one file per offending participant. Run this immediately after the auditor agent completes.
 
-model: claude-haiku-4-5-20251001
-maxTokens: 50000
+model: fast
 
 tools:
   - mcp: filesystem

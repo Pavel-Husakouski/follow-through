@@ -1,8 +1,7 @@
 name: parser-stripper
 description: Reads a parsed discussion file (the output of the `parser` agent) and rewrites it into a token-compact form by stripping forum boilerplate (greetings, quote-echoes of parent messages, signatures, edit-trail footers). Preserves every fact, opinion, number, name and original-language quote. Run this after `parser` and before downstream analysis agents.
 
-model: claude-haiku-4-5-20251001
-maxTokens: 64000
+model: fast
 
 tools:
   - mcp: filesystem

@@ -1,8 +1,7 @@
 name: an-inspector-oneshot
 description: One-shot discussion analysis agent. Validates the input file via the validator agent, then reads the source directly and produces summary, positions, tactics, audit, per-participant audit files, and a final report — all in a single pass without parsing or stripping steps.
 
-model: claude-haiku-4-5-20251001
-maxTokens: 16384
+model: smart
 
 tools:
   - mcp: filesystem

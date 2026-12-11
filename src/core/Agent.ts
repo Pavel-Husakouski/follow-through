@@ -7,7 +7,6 @@ export class Agent {
     name: string;
     description: string;
     model: string;
-    maxTokens: number;
     tools: AgentTool[];
     prompt: string;
     parameters: Record<string, string>;
@@ -18,7 +17,6 @@ export class Agent {
         this.name = params.name;
         this.description = params.description;
         this.model = params.model;
-        this.maxTokens = params.maxTokens;
         this.tools = params.tools;
         this.prompt = params.prompt;
         this.parameters = params.parameters;
@@ -28,12 +26,11 @@ export class Agent {
         const name = agentDef.name;
         const description = agentDef.description;
         const model = agentDef.model;
-        const maxTokens = agentDef.maxTokens;
         const parameters = agentDef.parameters;
         const prompt = Agent.substituteParameters(agentDef.prompt, values);
         const tools = agentDef.tools;
 
-        return new Agent({ name, description, model, maxTokens, tools, prompt, parameters, values });
+        return new Agent({ name, description, model, tools, prompt, parameters, values });
     }
 
     static substituteParameters(prompt: string, parameters: Record<string, string>) {

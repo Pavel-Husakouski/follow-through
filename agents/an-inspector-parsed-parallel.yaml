@@ -1,8 +1,7 @@
 name: an-inspector-parsed-parallel
 description: Orchestrates the full discussion analysis pipeline for a single input file. Validates, parses, then runs summarize/positions/tactics/audit in parallel, splits the audit, and compiles a final report. All output in English.
 
-model: claude-haiku-4-5-20251001
-maxTokens: 16384
+model: smart
 
 tools:
   - mcp: filesystem

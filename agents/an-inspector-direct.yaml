@@ -1,8 +1,7 @@
 name: an-inspector-direct
 description: Orchestrates the full discussion analysis pipeline for a single input file, feeding all analysis agents the original file directly (no parsing step). Validates, analyzes positions and tactics, audits, splits the audit, and compiles a final report. All output in English.
 
-model: claude-haiku-4-5-20251001
-maxTokens: 16384
+model: smart
 
 tools:
   - mcp: filesystem
