@@ -4,7 +4,7 @@ import { Agent, AgenticTask, System, TaskFactory } from './core';
 import { Env, loadEnv } from './config/env';
 import { loadAgents } from './config/definitions';
 import { BufferedLogger, ConsoleSink, Logger, saveTaskLog } from './utils';
-import { AnthropicTaskFactory } from './anthropic';
+import { ProviderTaskFactory } from './provider';
 import { Drivers } from './drivers';
 import { writeFileSync } from 'node:fs';
 
@@ -41,7 +41,7 @@ async function main(): Promise<void> {
 async function run(specs: RootAgentSpecs[], agents: Record<string, Agent>, env: Env, logger: Logger) {
     const { client, tools} = await Drivers.mcpConnect(env.mcpConfig.filesystem);
     const drivers = Drivers.from(env, client);
-    const factory = AnthropicTaskFactory.from(env, agents, tools);
+    const factory = ProviderTaskFactory.from(env, agents, tools);
     const system = System.from(drivers, factory, logger);
 
     const roots = specs.map((spec) => {
