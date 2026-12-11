@@ -2,24 +2,24 @@ import { Tool as McpTool } from '@modelcontextprotocol/sdk/types';
 import { Agent, AgenticTask, TaskFactory, TokenUsage } from '../core';
 import { Logger } from '../utils';
 import { toDefinition } from '../config/definitions';
-import { AnthropicEncoder } from './AnthropicEncoder';
-import { AnthropicTask } from './AnthropicTask';
+import { ProviderEncoder } from './ProviderEncoder';
+import { ProviderTask } from './ProviderTask';
 import { Env } from '../config/env';
 
 class TaskLedger {
-    readonly tasks: AnthropicTask[] = [];
+    readonly tasks: ProviderTask[] = [];
 
-    add(task: AnthropicTask): AnthropicTask {
+    add(task: ProviderTask): ProviderTask {
         this.tasks.push(task);
         return task;
     }
 
-    with(logger: Logger): AnthropicTask[] {
+    with(logger: Logger): ProviderTask[] {
         return this.tasks.filter((task) => task.logger === logger);
     }
 }
 
-export class AnthropicTaskFactory implements TaskFactory {
+export class ProviderTaskFactory implements TaskFactory {
     private readonly ledger = new TaskLedger();
 
     constructor(
@@ -27,29 +27,29 @@ export class AnthropicTaskFactory implements TaskFactory {
         private readonly tools: McpTool[],
     ) {}
 
-    create(name: string, values: Record<string, string>, logger: Logger): AnthropicTask {
+    create(name: string, values: Record<string, string>, logger: Logger): ProviderTask {
         const agent = this.agents[name];
 
         if (agent == null) {
             throw new Error(`Unknown agent: ${name}`);
         }
 
-        return this.ledger.add(AnthropicTask.from(toDefinition(agent, values, this.tools), logger));
+        return this.ledger.add(ProviderTask.from(toDefinition(agent, values, this.tools), logger));
     }
 
     usage(tasks: AgenticTask[] = this.ledger.tasks): TokenUsage {
-        const encoder = new AnthropicEncoder();
+        const encoder = new ProviderEncoder();
 
         return tasks.reduce((acc, task) => encoder.addUsage(acc, task.usage), encoder.createInitialUsage());
     }
 
-    tasksFor(logger: Logger): AnthropicTask[] {
+    tasksFor(logger: Logger): ProviderTask[] {
         return this.ledger.with(logger);
     }
 
     static from(env: Env, agents: Record<string, Agent>, mcpTools: McpTool[]): TaskFactory {
         const tools = [...mcpTools, ...Object.values(env.builtInTools)];
 
-        return new AnthropicTaskFactory(agents, tools);
+        return new ProviderTaskFactory(agents, tools);
     }
 }
