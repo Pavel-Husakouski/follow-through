@@ -1,5 +1,7 @@
 # Cached-Token Accounting
 
+**Status: Completed**
+
 > This document specifies **measurement only**: capturing the cache fields the
 > Anthropic API already returns and surfacing them through the existing usage
 > plumbing. It is the prerequisite for the cost claim in
@@ -53,27 +55,29 @@ exists. Concretely:
 
 1. Add two named fields to `TokenUsage`: `cacheCreation` and `cacheRead`.
 2. Read them in `toUsage`, defaulting absent values to `0`.
-3. Redefine `total` as the honest token volume:
-   `input + output + cacheCreation + cacheRead`.
+3. Keep `tokensProcessed` as `input + output` — the standard-rate billing baseline.
+   Cache fields are separately visible; they are not folded into `tokensProcessed`.
 
 Everything downstream is already generic and needs **no change**:
 `addUsage` sums over every key of its delta, `factory.usage()` reduces through
 `addUsage`, and every log/JSON sink stringifies the whole object. The new fields
 propagate to `usage.json`, the delta/total log lines, and the system total for
 free. Only `scripts/infer-usage.mjs` is updated, to *report* the new fields
-alongside its existing `total` cross-check.
+alongside its existing `tokensProcessed` cross-check.
 
 ## The cache usage fields
 
-| Field (ours) | API field | Meaning | Relative cost |
+| Field (ours)       | API field                      | Meaning                  | Relative cost |
 |---|---|---|---|
-| `input`         | `input_tokens`                 | uncached input remainder | 1× (base input) |
-| `cacheCreation` | `cache_creation_input_tokens`  | tokens written to cache  | ~1.25× (5-min TTL), 2× (1h) |
-| `cacheRead`     | `cache_read_input_tokens`      | tokens served from cache | ~0.1× |
-| `output`        | `output_tokens`                | generated output         | base output rate |
+| `input`            | `input_tokens`                 | uncached input remainder | 1× (base input) |
+| `cacheCreation`    | `cache_creation_input_tokens`  | tokens written to cache  | ~1.25× (5-min TTL), 2× (1h) |
+| `cacheRead`        | `cache_read_input_tokens`      | tokens served from cache | ~0.1× |
+| `output`           | `output_tokens`                | generated output         | base output rate |
+| `tokensProcessed`  | —                              | `input + output`; standard-rate billing baseline | N/A |
 
-True prompt input = `input + cacheCreation + cacheRead`. `input_tokens` alone is
-the slice billed at full price.
+True prompt input = `input + cacheCreation + cacheRead`. `tokensProcessed` is the
+familiar input+output figure, independent of cache activity. Cache fields sit
+alongside it as separate, named modifiers.
 
 ## What the code does today, and what must change
 
@@ -81,7 +85,7 @@ Verified against the current source:
 
 - **Cache fields are dropped at the source.** `toUsage`
   (src/anthropic/AnthropicEncoder.ts:29-35) reads two of four counters.
-- **`TokenUsage` has no cache fields.** It declares `input`, `output`, `total`
+- **`TokenUsage` has no cache fields.** It declares `input`, `output`, `tokensProcessed`
   plus an `[extra: string]: number` index signature (src/core/AgenticTask.ts:15-20).
   The index signature means arbitrary keys are *permitted*, but nothing names or
   populates the cache ones.
@@ -105,35 +109,34 @@ Required changes:
 
 2. **Populate the fields in `toUsage`** (src/anthropic/AnthropicEncoder.ts:29-35):
    read `cache_creation_input_tokens ?? 0` and `cache_read_input_tokens ?? 0`,
-   and compute `total = input + output + cacheCreation + cacheRead`.
+   and compute `tokensProcessed = input + output`.
 
 3. **Seed `createInitialUsage`** (src/anthropic/AnthropicEncoder.ts:86-88) with
-   `cacheCreation: 0, cacheRead: 0` so the emitted JSON shape is stable even on a
-   zero-token run.
+   `cacheCreation: 0, cacheRead: 0, tokensProcessed: 0` so the emitted JSON shape
+   is stable even on a zero-token run.
 
 4. **Update `scripts/infer-usage.mjs`** to sum and print `cacheCreation` and
-   `cacheRead` per root and in the grand total. The existing `total` match check
-   stays valid, because delta and accumulator compute `total` the same way.
+   `cacheRead` per root and in the grand total. The existing cross-check uses
+   `tokensProcessed`; delta and accumulator compute it the same way.
 
-## Why `total` changes meaning (and why that is correct)
+## What `tokensProcessed` means (and what it does not)
 
-Before: `total = input + output`, where `input` is the *uncached remainder*. When
-caching fires, that figure silently omits the cached prefix, so "total tokens"
-understates the real prompt.
+`tokensProcessed = input + output` — the standard-rate billing baseline. It is the
+familiar two-field figure every API user already expects and can be compared
+directly to pre-caching runs.
 
-After: `total = input + output + cacheCreation + cacheRead` — the actual volume of
-tokens moved. This is not a regression of historical numbers so much as a
-correction: today only the tools tail is cached, so the delta is small; once
-[`001-fork-join.md`](001-fork-join.md) caches the shared prefix, `total` reflects
-the full picture instead of hiding it.
+Cache fields (`cacheCreation`, `cacheRead`) are not folded in because they carry
+different billing weights and different semantics. Mixing them into a single number
+would obscure whether the total rose because of expensive cache writes or cheap
+reads. Keeping them separate lets callers reason about each independently.
 
-`total` deliberately stays a **raw token count**, not a cost figure. Cost weighting
+`tokensProcessed` is a **raw token count**, not a cost figure. Cost weighting
 (cache reads at ~0.1×, writes at ~1.25×) is a separate concern — see Optional
 extensions.
 
 ## Implementation
 
-A single mechanical stage; the hard design question (what `total` means) is
+A single mechanical stage; the hard design question (what `tokensProcessed` means) is
 settled above and the rest is plumbing the API already feeds us.
 
 **Stage 1 — capture and surface.** Apply required changes 1–4. Then verify on an
@@ -144,7 +147,7 @@ produces cache reads):
   call that writes the tools cache).
 - `[model] delta usage` and `Tokens` log lines show the new fields.
 - `node scripts/infer-usage.mjs <root>` prints the cache columns and still reports
-  `OK` on the `total` cross-check.
+  `OK` on the `tokensProcessed` cross-check.
 
 Once this lands, the [`001-fork-join.md`](001-fork-join.md) Stage 0 experiment has
 a real signal to measure against its baselines.

@@ -37,7 +37,7 @@ export class AnthropicEncoder {
             output,
             cacheCreation,
             cacheRead,
-            total: input + output + cacheCreation + cacheRead,
+            tokensProcessed: input + output,
         };
     }
 
@@ -91,7 +91,7 @@ export class AnthropicEncoder {
     }
 
     createInitialUsage(): TokenUsage {
-        return { input: 0, output: 0, cacheCreation: 0, cacheRead: 0, total: 0 };
+        return { input: 0, output: 0, cacheCreation: 0, cacheRead: 0, tokensProcessed: 0 };
     }
 
     createJournal(agent: Agent, prior: readonly MessageParam[]): MessageParam[] {

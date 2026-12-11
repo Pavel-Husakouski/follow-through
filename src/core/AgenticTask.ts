@@ -17,7 +17,7 @@ export interface TokenUsage {
     output: number;
     cacheCreation: number;
     cacheRead: number;
-    total: number;
+    tokensProcessed: number;
     [extra: string]: number;
 }
 

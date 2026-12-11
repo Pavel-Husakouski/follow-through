@@ -89,9 +89,9 @@ function stampBreakpoint(content: MessageParam['content']): MessageParam['conten
 }
 
 function show(label: string, usage: TokenUsage): void {
-    const { input, output, cacheCreation, cacheRead, total } = usage;
+    const { input, output, cacheCreation, cacheRead, tokensProcessed } = usage;
     console.log(
-        `${label.padEnd(20)} input=${input}  output=${output}  cacheWrite=${cacheCreation}  cacheRead=${cacheRead}  total=${total}`,
+        `${label.padEnd(20)} input=${input}  output=${output}  cacheWrite=${cacheCreation}  cacheRead=${cacheRead}  tokensProcessed=${tokensProcessed}`,
     );
 }
 

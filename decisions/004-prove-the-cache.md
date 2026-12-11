@@ -1,5 +1,7 @@
 # Prove the Cache (001 Stage 0)
 
+**Status: Completed**
+
 > This document is the concrete experiment plan for **Stage 0** of
 > [`001-fork-join.md`](001-fork-join.md): run a real workload through a
 > **loader → forks** path on the current codebase, measure the token counters,
@@ -59,7 +61,7 @@ slice needed for Stage 0:
    `cacheCreation: number` and `cacheRead: number`, keeping the index signature.
 2. **Populate them in `toUsage`** (`src/anthropic/AnthropicEncoder.ts:29-35`):
    read `cache_creation_input_tokens ?? 0` and `cache_read_input_tokens ?? 0`;
-   redefine `total = input + output + cacheCreation + cacheRead`.
+   compute `tokensProcessed = input + output` (cache fields sit alongside it separately).
 3. **Seed `createInitialUsage`** (`:86-88`) with `cacheCreation: 0, cacheRead: 0`
    so the JSON shape is stable on a zero-token run.
 
