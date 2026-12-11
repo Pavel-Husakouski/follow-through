@@ -1,19 +1,16 @@
 import { CallModel, CallTool, RawToolResult, System, SystemResources } from './core';
 import { Client } from '@modelcontextprotocol/sdk/client';
 import { Env, ServerConfig } from './config/env';
-import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources';
-import Anthropic from '@anthropic-ai/sdk';
+import type { ChatCompletion, ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio';
 
 export class Drivers implements SystemResources {
     readonly env: Env;
     private readonly mcpClient: Client;
-    private readonly anthropic: Anthropic;
 
     private constructor(env: Env, mcp: Client) {
         this.env = env;
         this.mcpClient = mcp;
-        this.anthropic = new Anthropic();
     }
 
     static async mcpConnect(config: ServerConfig) {
@@ -37,21 +34,33 @@ export class Drivers implements SystemResources {
         return this.mcpClient.close();
     }
 
-    async callModel(call: CallModel, system: System): Promise<Message> {
-        const message: MessageCreateParamsNonStreaming = call.message;
+    async callModel(call: CallModel, _system: System): Promise<ChatCompletion> {
+        const message = call.message as ChatCompletionCreateParamsNonStreaming;
 
         call.task.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(message, null, 2)}`);
 
-        const stream = this.anthropic.messages.stream(message);
-
-        stream.on('message', (message) => {
-            call.task.logger.hidden(`[stream] ${JSON.stringify(message, null, 2)}`);
+        const response = await fetch(`${this.env.llmBaseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                authorization: `Bearer ${this.env.llmApiKey}`,
+            },
+            body: JSON.stringify(message),
         });
 
-        return stream.finalMessage();
+        if (!response.ok) {
+            const body = await response.text();
+            throw new Error(`Model call failed (${response.status}): ${body}`);
+        }
+
+        const completion = (await response.json()) as ChatCompletion;
+
+        call.task.logger.hidden(`[response] ${JSON.stringify(completion, null, 2)}`);
+
+        return completion;
     }
 
-    async callTool(call: CallTool, system: System): Promise<RawToolResult> {
+    async callTool(call: CallTool, _system: System): Promise<RawToolResult> {
         call.task.logger.log(`[tool] ${call.name}`);
 
         try {
