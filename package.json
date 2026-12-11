@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "start": "tsx src/run.ts",
+    "start": "NODE_OPTIONS=--use-system-ca tsx src/run.ts",
     "check-mcp": "tsx scripts/check-mcp.ts",
     "build": "tsc"
   },
