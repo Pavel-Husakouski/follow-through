@@ -1,23 +1,23 @@
 {
-  "name": "nano-orchestrator",
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "start": "NODE_OPTIONS=--use-system-ca tsx src/run.ts",
-    "check-mcp": "tsx scripts/check-mcp.ts",
-    "build": "tsc"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "dotenv": "^16.6.1",
-    "js-yaml": "^4.1.0",
-    "prettier": "^3.8.2"
-  },
-  "devDependencies": {
-    "@types/js-yaml": "^4.0.9",
-    "@types/node": "^22.0.0",
-    "openai": "^7.72.0",
-    "tsx": "^4.0.0",
-    "typescript": "^6.0.2"
-  }
+    "name": "nano-orchestrator",
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "start": "NODE_OPTIONS=--use-system-ca tsx --env-file=.env src/run.ts",
+        "check-mcp": "tsx --env-file=.env scripts/check-mcp.ts",
+        "test": "node --import tsx --test test/resolveSlot.test.ts",
+        "build": "tsc"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.0.0",
+        "js-yaml": "^4.1.0",
+        "prettier": "^3.8.2"
+    },
+    "devDependencies": {
+        "@types/js-yaml": "^4.0.9",
+        "@types/node": "^22.0.0",
+        "openai": "^7.72.0",
+        "tsx": "^4.0.0",
+        "typescript": "^6.0.2"
+    }
 }

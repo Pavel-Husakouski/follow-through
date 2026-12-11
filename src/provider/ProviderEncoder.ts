@@ -105,7 +105,7 @@ export class ProviderEncoder {
         const systemMessage: ChatCompletionSystemMessageParam = { role: 'system', content: task.agent.prompt };
 
         return {
-            model: task.agent.model,
+            model: task.slotConfig.model,
             messages: [systemMessage, ...journal],
             tools: task.tools,
         };

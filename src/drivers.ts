@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client';
 import { Env, ServerConfig } from './config/env';
 import type { ChatCompletion, ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio';
+import { ProviderTask } from './provider';
 
 export class Drivers implements SystemResources {
     readonly env: Env;
@@ -39,11 +40,14 @@ export class Drivers implements SystemResources {
 
         call.task.logger.hidden(`[callModel] ${call.task.name} ${JSON.stringify(message, null, 2)}`);
 
-        const response = await fetch(`${this.env.llmBaseUrl}/chat/completions`, {
+        const task = call.task as ProviderTask;
+        const { apiKey, baseUrl } = task.slotConfig;
+
+        const response = await fetch(`${baseUrl}/chat/completions`, {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
-                authorization: `Bearer ${this.env.llmApiKey}`,
+                authorization: `Bearer ${apiKey}`,
             },
             body: JSON.stringify(message),
         });

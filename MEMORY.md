@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-12-11 (session 48)_
+> _Last updated: 2026-12-11 (session 49)_
 
 ---
 
@@ -37,14 +37,17 @@ per-root logs/usage.
 `Drivers` (`src/drivers.ts`) is the model-side I/O boundary, implementing `SystemResources`.
 `Drivers.from(env, mcp)` just stores `env` and the mcp client. It exposes `close()` (closes
 mcp) plus the two call methods the scheduler dispatches to: `callModel` (OpenAI
-chat/completions via built-in `fetch` to `${env.llmBaseUrl}/chat/completions` with a bearer
-key, non-streaming JSON) and `callTool` (`mcp.callTool`). It holds no factory and knows
-nothing about sub-agent spawning.
+chat/completions via built-in `fetch` to `${task.slotConfig.baseUrl}/chat/completions` with a
+bearer `task.slotConfig.apiKey`, non-streaming JSON) and `callTool` (`mcp.callTool`). It holds
+no factory and knows nothing about sub-agent spawning. The per-task `baseUrl`/`apiKey` come
+from `slotConfig`, resolved once per task (see `config/models`).
 
 `ProviderTaskFactory` (`src/provider/`) implements the core `TaskFactory`. It is constructed
-with a pre-loaded `Record<string, Agent>` (no disk access of its own). `create(name, values,
-logger)` looks the agent up in that record (throws `Unknown agent: <name>` if absent), builds
-a `TaskDefinition` via `config/definitions.toDefinition`, and creates a `ProviderTask`. It
+with a pre-loaded `Record<string, Agent>`, the tool list, and a `resolveSlot` resolver (from
+`env`). `create(name, values, logger)` looks the agent up in that record (throws
+`Unknown agent: <name>` if absent), resolves the slot's `SlotConfig`
+(`{ model, apiKey, baseUrl }`) from `agent.model`, builds a `TaskDefinition` via
+`config/definitions.toDefinition`, and creates a `ProviderTask` carrying that `slotConfig`. It
 holds an internal `TaskLedger` recording every created task (root + sub-tasks), and exposes
 `tasksFor(logger)` (per-root subtree, keyed on the shared `BufferedLogger`) and `usage(tasks?)`
 (token aggregation, news up its own stateless encoder). The factory does NOT hold an encoder.
@@ -99,8 +102,12 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
 - `promises` — `isResolved()` helper via `Promise.race`
 - `saveTaskLog` — writes each task's journal as `{agentName}.json` into an output directory
 - `env` — reads `.env`, exposes `agentDefPath`, `mcpServersPath`, `dataPath`, `noopDelay`,
-  `llmBaseUrl`, `llmApiKey`, `mcpConfig`, `builtInTools` (`LLM_BASE_URL` / `LLM_API_KEY` are
-  required; `LLM_BASE_URL` already includes the `/v1` prefix)
+  `llmBaseUrl`, `llmApiKey`, `resolveSlot`, `mcpConfig`, `builtInTools` (`LLM_BASE_URL` /
+  `LLM_API_KEY` are the required global base; `LLM_BASE_URL` already includes the `/v1` prefix)
+- `models` — `resolveSlot(env, slot)` (pure) resolves a slot to `{ model, apiKey, baseUrl }`.
+  `model` = `LLM_MODEL_<SLOT>` (required, no default); `apiKey`/`baseUrl` =
+  `LLM_API_KEY_<SLOT>`/`LLM_BASE_URL_<SLOT>` falling back to global `LLM_API_KEY`/`LLM_BASE_URL`.
+  Slot name is uppercased and non-alphanumerics become `_`. Covered by `test/resolveSlot.test.ts`.
 - `definitions` — `loadAgents(agentsPath)`: lists `*.yaml` files and reads each into a
   `Record<string, Agent>` keyed by filename stem. `toDefinition(agent, values, tools)`: builds a
   `TaskDefinition` from a pre-loaded agent (pure, no IO)
@@ -108,9 +115,10 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
 
 ### Agent YAML files (`agents/`)
 
-Loaded at runtime. Each defines `name`, `description`, `model` (LiteLLM alias `fast` or
-`smart`), `tools` (list of `{ mcp, actions }` objects), `parameters`, and `prompt` (with
-`{{PARAM}}` interpolation). `maxTokens` was removed — no output limit is sent.
+Loaded at runtime. Each defines `name`, `description`, `model` (a slot key: `fast` or
+`smart`, resolved to a real model id via `LLM_MODEL_<SLOT>` at task creation), `tools` (list of
+`{ mcp, actions }` objects), `parameters`, and `prompt` (with `{{PARAM}}` interpolation).
+`maxTokens` was removed — no output limit is sent.
 
 Orchestrators (`smart`): `orchestrator`, `an-inspector-direct`, `an-inspector-oneshot`,
 `an-inspector-parsed`, `an-inspector-parsed-parallel`.

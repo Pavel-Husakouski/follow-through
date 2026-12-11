@@ -1,4 +1,3 @@
-import { config } from 'dotenv';
 import path from 'node:path';
 import { Agent, AgenticTask, System, TaskFactory } from './core';
 import { Env, loadEnv } from './config/env';
@@ -7,10 +6,6 @@ import { BufferedLogger, ConsoleSink, Logger, saveTaskLog } from './utils';
 import { ProviderTaskFactory } from './provider';
 import { Drivers } from './drivers';
 import { writeFileSync } from 'node:fs';
-
-const __dirname = import.meta.dirname;
-
-config({ path: path.resolve(__dirname, '../.env') });
 
 const env = loadEnv(process.env);
 
@@ -39,7 +34,7 @@ async function main(): Promise<void> {
 }
 
 async function run(specs: RootAgentSpecs[], agents: Record<string, Agent>, env: Env, logger: Logger) {
-    const { client, tools} = await Drivers.mcpConnect(env.mcpConfig.filesystem);
+    const { client, tools } = await Drivers.mcpConnect(env.mcpConfig.filesystem);
     const drivers = Drivers.from(env, client);
     const factory = ProviderTaskFactory.from(env, agents, tools);
     const system = System.from(drivers, factory, logger);

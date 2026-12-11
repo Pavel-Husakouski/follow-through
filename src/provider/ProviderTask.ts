@@ -8,17 +8,20 @@ import type {
 import { Agent, AgenticTask, CallAgent, CallTool, RawToolResult, StopReason, TaskDefinition, ToolCall } from '../core';
 import { Logger } from '../utils';
 import { ProviderEncoder } from './ProviderEncoder';
+import { SlotConfig } from '../config/models';
 
 interface ProviderTaskDefinition {
     agent: Agent;
     journal: ChatCompletionMessageParam[];
     encoder: ProviderEncoder;
     tools: ChatCompletionTool[];
+    slotConfig: SlotConfig;
 }
 
 export class ProviderTask extends AgenticTask<ChatCompletionCreateParamsNonStreaming, ChatCompletion, ChatCompletionMessageParam> {
     readonly agent: Agent;
     readonly encoder: ProviderEncoder;
+    readonly slotConfig: SlotConfig;
     tools: ChatCompletionTool[];
 
     protected constructor(definition: ProviderTaskDefinition, logger: Logger) {
@@ -27,20 +30,21 @@ export class ProviderTask extends AgenticTask<ChatCompletionCreateParamsNonStrea
         this.agent = definition.agent;
         this.encoder = definition.encoder;
         this.tools = definition.tools;
+        this.slotConfig = definition.slotConfig;
         this.usage = this.encoder.createInitialUsage();
     }
 
-    static from(definition: TaskDefinition, logger: Logger) {
-        return ProviderTask.resume(definition, logger);
+    static from(definition: TaskDefinition, logger: Logger, slotConfig: SlotConfig) {
+        return ProviderTask.resume(definition, logger, slotConfig);
     }
 
-    static resume(definition: TaskDefinition, logger: Logger) {
+    static resume(definition: TaskDefinition, logger: Logger, slotConfig: SlotConfig) {
         const encoder = new ProviderEncoder();
         const tools = encoder.toOpenAiTools(definition.agent.tools, definition.tools);
         const agent = Agent.from(definition.agent, definition.values);
         const journal = encoder.createJournal(agent, definition.journal);
 
-        return new ProviderTask({ agent, journal, encoder, tools }, logger);
+        return new ProviderTask({ agent, journal, encoder, tools, slotConfig }, logger);
     }
 
     protected toStopReason(response: ChatCompletion): StopReason {

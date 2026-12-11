@@ -1,4 +1,5 @@
 import { spawnAgent } from './builtins';
+import { resolveSlot } from './models';
 
 export type Env = ReturnType<typeof loadEnv>;
 
@@ -12,6 +13,7 @@ export function loadEnv(proc = process.env) {
         noopDelay,
         llmBaseUrl,
         llmApiKey,
+        resolveSlot: (slot: string) => resolveSlot(proc, slot),
         mcpConfig: {
             filesystem: {
                 name: 'filesystem',
