@@ -18,7 +18,11 @@ interface ProviderTaskDefinition {
     slotConfig: SlotConfig;
 }
 
-export class ProviderTask extends AgenticTask<ChatCompletionCreateParamsNonStreaming, ChatCompletion, ChatCompletionMessageParam> {
+export class ProviderTask extends AgenticTask<
+    ChatCompletionCreateParamsNonStreaming,
+    ChatCompletion,
+    ChatCompletionMessageParam
+> {
     readonly agent: Agent;
     readonly encoder: ProviderEncoder;
     readonly slotConfig: SlotConfig;
@@ -96,6 +100,10 @@ export class ProviderTask extends AgenticTask<ChatCompletionCreateParamsNonStrea
 
     onEndTurn(_response: ChatCompletion) {
         this.logger.log('Tokens', JSON.stringify(this.usage));
+    }
+
+    toResultText(response: ChatCompletion): string {
+        return this.encoder.toResultText(response);
     }
 
     toToolResultEntry(toolCallId: string, content: unknown): ChatCompletionToolMessageParam {

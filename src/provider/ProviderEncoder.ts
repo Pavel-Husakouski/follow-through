@@ -66,6 +66,10 @@ export class ProviderEncoder {
         };
     }
 
+    toResultText(response: ChatCompletion): string {
+        return response.choices[0]?.message?.content ?? '';
+    }
+
     toMalformedToolCallEntries(response: ChatCompletion): ChatCompletionMessageParam[] {
         throw new Error(`Malformed tool call (finish_reason=${response.choices[0]?.finish_reason})`);
     }
@@ -101,7 +105,10 @@ export class ProviderEncoder {
         return [{ role: 'user', content: text }];
     }
 
-    createRequest(task: ProviderTask, journal: readonly ChatCompletionMessageParam[]): ChatCompletionCreateParamsNonStreaming {
+    createRequest(
+        task: ProviderTask,
+        journal: readonly ChatCompletionMessageParam[],
+    ): ChatCompletionCreateParamsNonStreaming {
         const systemMessage: ChatCompletionSystemMessageParam = { role: 'system', content: task.agent.prompt };
 
         return {

@@ -1,5 +1,7 @@
 # Plan-once vertical slice
 
+**Status: stages 1-2 implemented; stages 3-7 pending.**
+
 > Implements the default from
 > [`decisions/006-orchestrator-as-planner.md`](../decisions/006-orchestrator-as-planner.md).
 > Goal: prove the path from free-form input to a validated, confirmed,

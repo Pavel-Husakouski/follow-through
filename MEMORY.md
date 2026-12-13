@@ -72,12 +72,16 @@ Protocol-agnostic scheduling and abstractions. No provider imports.
   `run(initialTasks)`. Owns the task list, a `resultMap` of pending promises, and the main
   loop that picks the next ready task and feeds results via `task.step(result)`. The
   `spawn(call)` method (sub-agent spawning: `factory.create` + `schedule` + `await
-  subTask.result`) lives here — scheduler work, not vendor I/O.
+  subTask.result`) lives here — scheduler work, not vendor I/O. Also owns flow execution:
+  `runFlow` is the recursive dispatcher (`sequence` / `parallel` / agent leaf / op leaf,
+  reference resolution, `stopWhen`), and `runRootFlow` drives the scheduler to completion.
+  `pendingFlows` keeps `run` alive while a flow has not scheduled its leaves yet.
 - `TaskFactory` — vendor-neutral interface (`create`/`tasksFor`/`usage`, all in terms of
   `AgenticTask`/`TokenUsage`); `ProviderTaskFactory` implements it. `SystemResources` is just
   `env` + `callTool` + `callModel`.
 - `AgenticTask` — generic base class for all agent tasks. Owns the `agenticLoop()` generator
-  (JS coroutine) and `TaskState` lifecycle. Subclasses implement abstract hooks directly.
+  (JS coroutine) and `TaskState` lifecycle. Subclasses implement abstract hooks directly,
+  including `toResultText(response)` used by flows for the final agent text.
 - `SystemCall` / `Calls` — command pattern. Each `SystemCall` subclass knows how to
   `execute(system)` itself. `CallModel`/`CallTool` dispatch *out* to the driver; `CallAgent`
   dispatches *into* the scheduler (`system.spawn`). `CallBatch` wraps a `ToolCall[]` and fans
@@ -93,8 +97,9 @@ Protocol-agnostic scheduling and abstractions. No provider imports.
   `interpolateFlow()` and the `isFlowNode`/`isFlowOp` guards. A flow root may be a leaf: a
   single-step flow is just the leaf, with no `single` wrapper.
 - `FlowOps` — built-in op registry (`ensureDir`, `writeText`, `readText`, `listFiles`, `copy`,
-  `move`, `remove`) with declared input/output `ValueType`s, optional inputs and allowed
-  values. Definitions only; execution belongs to the engine stage.
+  `move`, `remove`) with declared input/output `ValueType`s, optional inputs, allowed values,
+  and Node `fs` implementations. Every path is resolved and confined to `DATA_PATH`; effects
+  are logged.
 - `FlowDsl` — function-based authoring. `step(name)`/`steps(agents)` create agent leaves
   (bound `steps` validate declared parameters immediately), `sequence`/`parallel` build
   nodes, op helpers (`ensureDir`, `writeText`, ...) return handles with typed `out` refs, and
@@ -117,8 +122,9 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
   conversions: request building (system message + messages), `toStopReason` (`stop`/`tool_calls`/
   `length`/`content_filter`), `toToolCalls` (`JSON.parse` of `tool_calls[].function.arguments`,
   `spawn_agent` detection), `toOpenAiTools` (`function.parameters`), journal entries, `toUsage`
-  (`prompt_tokens`/`completion_tokens`/`prompt_tokens_details.cached_tokens`). No `cache_control`
-  (that was Anthropic-only). `max_tokens` is not sent — the model default applies.
+  (`prompt_tokens`/`completion_tokens`/`prompt_tokens_details.cached_tokens`), and
+  `toResultText` (final assistant text for flows). No `cache_control` (that was Anthropic-only).
+  `max_tokens` is not sent — the model default applies.
 
 ### Utilities (`src/utils/`, `src/config/`)
 
@@ -197,7 +203,7 @@ The switch in `agenticLoop` is exhaustive: an unmatched `StopReason` falls into 
 4. **`move-files.yaml` is unused** — not referenced anywhere in the pipeline. Candidate for removal.
 5. ~~**`AnthropicTask.createCallAgent` return type is `CallAgent | null`**~~ — RESOLVED (session 48): the provider rewrite dropped the misleading `| null`; `ProviderTask.createCallAgent` returns `CallAgent`.
 6. ~~**`subTasks` factory in `run.ts` has dual responsibility**~~ — RESOLVED (session 45): extracted a task factory with an explicit `TaskLedger`. Creation and tracking are now named concerns inside the factory; `run.ts` no longer holds a shadow `taskList`. The encoder was folded into `Task.from`. `callAgent` became `System.spawn`, so `Drivers` holds no factory and `SystemResources` is just `env` + `callTool` + `callModel`. IO (`mcpConnect`, `loadAgents`) stays in `run.ts`.
-7. **Flow ops are defined but not executable yet** — `flowOps` declares contracts; the engine stage must implement execution, path confinement to `DATA_PATH`, and reference resolution.
+7. ~~**Flow ops are defined but not executable yet**~~ — RESOLVED (session 50): `FlowOps` executes via Node `fs` with `DATA_PATH` confinement; `System.runFlow` resolves references and executes ops.
 8. **DSL auto IDs reset per `defineFlow`** — steps created outside the build callback keep older IDs; use explicit `{ id }` for prebuilt or shared steps.
 
 ---

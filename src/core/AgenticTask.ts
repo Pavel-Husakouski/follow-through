@@ -163,6 +163,8 @@ export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry
 
     abstract toAgentResultEntry(toolUseId: string, content: unknown): any;
 
+    abstract toResultText(response: TResponse): string;
+
     private unexpectedStopReason(value: never): never {
         throw new Error(`[${this.id}] Unhandled stop reason: ${String(value)}`);
     }
