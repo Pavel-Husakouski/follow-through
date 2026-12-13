@@ -5,6 +5,7 @@ export * from './Definitions';
 export * from './Flow';
 export * from './FlowDsl';
 export * from './FlowOps';
+export * from './OpTask';
 export * from './System';
 export * from './SystemCall';
 export * from './TaskFactory';

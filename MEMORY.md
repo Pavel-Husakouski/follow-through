@@ -20,8 +20,11 @@ free-form user input: an intake agent produces a typed brief, a planner agent se
 parameterizes an approved flow template, the plan is validated and confirmed, and
 `System.runFlow` executes it deterministically. The LLM is the planner, not the execution
 loop. Flows distinguish agent leaves (prompt-driven) from deterministic ops with typed
-input/output contracts; op outputs are consumed through references. The first slice is
-specified in [`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
+input/output contracts; op outputs are consumed through references. Decision
+[007](decisions/007-flow-as-task-graph.md) replaces the interim flow engine
+(`runFlow`/`runRootFlow`/`pendingFlows`) with a task graph executed by `System.run`;
+the migration is incremental. The first slice is specified in
+[`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
 and targets `an-inspector-parsed-parallel` expressed as a flow.
 
 ---
@@ -80,8 +83,12 @@ Protocol-agnostic scheduling and abstractions. No provider imports.
   `AgenticTask`/`TokenUsage`); `ProviderTaskFactory` implements it. `SystemResources` is just
   `env` + `callTool` + `callModel`.
 - `AgenticTask` — generic base class for all agent tasks. Owns the `agenticLoop()` generator
-  (JS coroutine) and `TaskState` lifecycle. Subclasses implement abstract hooks directly,
-  including `toResultText(response)` used by flows for the final agent text.
+  (JS coroutine) and `TaskState` lifecycle. Implements the `Schedulable` interface
+  (`state`/`result`/`start`/`step`) shared with flow op tasks. Subclasses implement abstract
+  hooks directly, including `toResultText(response)` used by flows for the final agent text.
+- `OpTask` / `CallOp` — op leaves are schedulable tasks too. `OpTask` implements `Schedulable`,
+  yields `CallOp`, and resolves with `OpOutputs`; `CallOp.execute` runs the registered op.
+  `System` collections are typed as `Schedulable`, so agent and op tasks share one scheduler.
 - `SystemCall` / `Calls` — command pattern. Each `SystemCall` subclass knows how to
   `execute(system)` itself. `CallModel`/`CallTool` dispatch *out* to the driver; `CallAgent`
   dispatches *into* the scheduler (`system.spawn`). `CallBatch` wraps a `ToolCall[]` and fans
@@ -205,6 +212,7 @@ The switch in `agenticLoop` is exhaustive: an unmatched `StopReason` falls into 
 6. ~~**`subTasks` factory in `run.ts` has dual responsibility**~~ — RESOLVED (session 45): extracted a task factory with an explicit `TaskLedger`. Creation and tracking are now named concerns inside the factory; `run.ts` no longer holds a shadow `taskList`. The encoder was folded into `Task.from`. `callAgent` became `System.spawn`, so `Drivers` holds no factory and `SystemResources` is just `env` + `callTool` + `callModel`. IO (`mcpConnect`, `loadAgents`) stays in `run.ts`.
 7. ~~**Flow ops are defined but not executable yet**~~ — RESOLVED (session 50): `FlowOps` executes via Node `fs` with `DATA_PATH` confinement; `System.runFlow` resolves references and executes ops.
 8. **DSL auto IDs reset per `defineFlow`** — steps created outside the build callback keep older IDs; use explicit `{ id }` for prebuilt or shared steps.
+9. **Flow execution still uses the interim dual driver** — `runFlow`/`runRootFlow`/`pendingFlows` remain until increments 2-4 of decision 007 land; `Schedulable` and `OpTask` are increment 1.
 
 ---
 

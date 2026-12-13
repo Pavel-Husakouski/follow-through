@@ -1,6 +1,7 @@
 # Plan-once vertical slice
 
-**Status: stages 1-2 implemented; stages 3-7 pending.**
+**Status: stages 1-2 implemented; the flow engine is being refactored to a task graph per
+[decision 007](../decisions/007-flow-as-task-graph.md) (increment 1 done); stages 3-7 pending.**
 
 > Implements the default from
 > [`decisions/006-orchestrator-as-planner.md`](../decisions/006-orchestrator-as-planner.md).
@@ -63,6 +64,9 @@ It must produce the same output files as today's orchestrator version.
 - Validation errors are actionable and can be fed back to the planner.
 
 ### 2. Engine
+
+> Superseded by [decision 007](../decisions/007-flow-as-task-graph.md): flow nodes become
+> tasks and run on the existing scheduler. This section describes the interim engine.
 
 - `System.runFlow(step)`:
   - agent leaf: `createTask` + `schedule` + `await`;

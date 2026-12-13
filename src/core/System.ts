@@ -1,5 +1,5 @@
 import { setTimeout } from 'timers/promises';
-import { AgenticTask, TaskState } from './AgenticTask';
+import { Schedulable, TaskState } from './AgenticTask';
 import { Env } from '../config/env';
 import { isResolved, Logger } from '../utils';
 import { SystemCall } from './SystemCall';
@@ -49,17 +49,17 @@ export class System {
 
     protected readonly MAX_STEPS = 1000;
 
-    protected readonly resultMap = new Map<AgenticTask, Promise<any>>();
+    protected readonly resultMap = new Map<Schedulable, Promise<any>>();
 
     protected idCounter = 0;
-    protected readonly taskList: AgenticTask[] = [];
+    protected readonly taskList: Schedulable[] = [];
     protected pendingFlows = 0;
 
     drivers: SystemResources;
     protected readonly logger: Logger;
     protected readonly factory: TaskFactory;
 
-    schedule(task: AgenticTask) {
+    schedule(task: Schedulable) {
         this.taskList.unshift(task.start(this.idCounter++));
     }
 
@@ -79,7 +79,7 @@ export class System {
         return { content: result };
     }
 
-    async run(initialTaskList: AgenticTask[]) {
+    async run(initialTaskList: Schedulable[]) {
         let steps = 0;
 
         for (const task of initialTaskList) {
@@ -302,7 +302,7 @@ export class System {
         return typeof resolved === 'string' ? resolved : JSON.stringify(resolved);
     }
 
-    private async nextTask(taskList: AgenticTask[]) {
+    private async nextTask(taskList: Schedulable[]) {
         for (let i = 0; i < taskList.length; i++) {
             const task = taskList[i];
 

@@ -23,7 +23,14 @@ export interface TokenUsage {
 
 export type StepInput<TResponse> = TResponse | RawToolResult[];
 
-export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any> {
+export interface Schedulable {
+    readonly state: TaskState;
+    readonly result: Promise<any>;
+    start(id: number): this;
+    step(value: any): IteratorResult<SystemCall, any>;
+}
+
+export abstract class AgenticTask<TRequest = any, TResponse = any, TJournalEntry = any> implements Schedulable {
     name: string = null;
     protected id: number = null;
     protected _state: TaskState = TaskState.Idle;

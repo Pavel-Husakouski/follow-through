@@ -9,6 +9,7 @@ import { StopReason } from '../src/core/Definitions';
 import { SystemCall } from '../src/core/SystemCall';
 import { System, SystemResources } from '../src/core/System';
 import { TaskFactory } from '../src/core/TaskFactory';
+import { OpTask } from '../src/core/OpTask';
 import { defineFlow, ensureDir, listFiles, parallel, readText, sequence, step, writeText } from '../src/core/FlowDsl';
 import { Env } from '../src/config/env';
 import { Logger } from '../src/utils';
@@ -241,5 +242,18 @@ test('exposes op outputs in the flow result', async () => {
         const result = await systemFor(dir, new StubTaskFactory()).runRootFlow(plan.flow, {}, logger);
 
         assert.deepEqual(result.outputs['listFiles-1'].files, ['a.txt', 'b.txt']);
+    });
+});
+
+test('runs an op as a scheduled task', async () => {
+    await withTempDir(async (dir) => {
+        const op = { id: 'mkdir', op: 'ensureDir', args: { path: 'nested' } };
+        const task = new OpTask('mkdir', op, { path: 'nested' }, { dataPath: dir, logger });
+        const system = systemFor(dir, new StubTaskFactory());
+
+        await system.run([task]);
+
+        assert.deepEqual(await task.result, { path: path.join(dir, 'nested') });
+        await access(path.join(dir, 'nested'));
     });
 });
