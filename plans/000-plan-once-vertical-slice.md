@@ -1,7 +1,8 @@
 # Plan-once vertical slice
 
 **Status: stages 1-2 implemented; the flow engine is being refactored to a task graph per
-[decision 007](../decisions/007-flow-as-task-graph.md) (increment 1 done); stages 3-7 pending.**
+[decision 007](../decisions/007-flow-as-task-graph.md) (increments 1-2 done); stages 3-7
+pending.**
 
 > Implements the default from
 > [`decisions/006-orchestrator-as-planner.md`](../decisions/006-orchestrator-as-planner.md).

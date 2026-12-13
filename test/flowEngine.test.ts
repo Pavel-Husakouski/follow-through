@@ -257,3 +257,113 @@ test('runs an op as a scheduled task', async () => {
         await access(path.join(dir, 'nested'));
     });
 });
+
+test('starts a task only after its dependencies complete', async () => {
+    await withTempDir(async (dir) => {
+        const write = new OpTask(
+            'write',
+            { id: 'write', op: 'writeText', args: { path: 'a.txt', text: 'a' } },
+            { path: 'a.txt', text: 'a' },
+            { dataPath: dir, logger },
+        );
+        const read = new OpTask(
+            'read',
+            { id: 'read', op: 'readText', args: { path: 'a.txt' } },
+            { path: 'a.txt' },
+            { dataPath: dir, logger },
+        );
+        const system = systemFor(dir, new StubTaskFactory());
+
+        system.schedule(read, [write]);
+        system.schedule(write);
+
+        assert.equal(read.state, TaskState.Idle);
+
+        await system.run([]);
+
+        assert.deepEqual(await read.result, { text: 'a' });
+    });
+});
+
+test('waits for all dependencies', async () => {
+    await withTempDir(async (dir) => {
+        const first = new OpTask(
+            'first',
+            { id: 'first', op: 'ensureDir', args: { path: 'first' } },
+            { path: 'first' },
+            { dataPath: dir, logger },
+        );
+        const second = new OpTask(
+            'second',
+            { id: 'second', op: 'ensureDir', args: { path: 'second' } },
+            { path: 'second' },
+            { dataPath: dir, logger },
+        );
+        const third = new OpTask(
+            'third',
+            { id: 'third', op: 'ensureDir', args: { path: 'third' } },
+            { path: 'third' },
+            { dataPath: dir, logger },
+        );
+        const system = systemFor(dir, new StubTaskFactory());
+
+        system.schedule(third, [first, second]);
+        system.schedule(second);
+        system.schedule(first);
+
+        await system.run([]);
+
+        await access(path.join(dir, 'first'));
+        await access(path.join(dir, 'second'));
+        await access(path.join(dir, 'third'));
+    });
+});
+
+test('starts immediately when a dependency already completed', async () => {
+    await withTempDir(async (dir) => {
+        const first = new OpTask(
+            'first',
+            { id: 'first', op: 'ensureDir', args: { path: 'first' } },
+            { path: 'first' },
+            { dataPath: dir, logger },
+        );
+        const system = systemFor(dir, new StubTaskFactory());
+
+        system.schedule(first);
+        await system.run([]);
+
+        const second = new OpTask(
+            'second',
+            { id: 'second', op: 'listFiles', args: { dir: 'first' } },
+            { dir: 'first' },
+            { dataPath: dir, logger },
+        );
+
+        system.schedule(second, [first]);
+        await system.run([]);
+
+        assert.deepEqual(await second.result, { files: [] });
+    });
+});
+
+test('reports unresolved dependencies', async () => {
+    await withTempDir(async (dir) => {
+        const never = new OpTask(
+            'never',
+            { id: 'never', op: 'ensureDir', args: { path: 'never' } },
+            { path: 'never' },
+            { dataPath: dir, logger },
+        );
+        const waiting = new OpTask(
+            'waiting',
+            { id: 'waiting', op: 'ensureDir', args: { path: 'waiting' } },
+            { path: 'waiting' },
+            { dataPath: dir, logger },
+        );
+        const system = systemFor(dir, new StubTaskFactory());
+
+        system.schedule(waiting, [never]);
+
+        await assert.rejects(() => system.run([]), /Unresolved task dependencies/);
+    });
+});

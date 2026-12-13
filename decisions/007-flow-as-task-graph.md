@@ -49,10 +49,12 @@ nodes become tasks.
 The scheduler picks a task only when all its dependencies are complete. The
 chosen variant is an **upfront DAG**:
 
-- every node is scheduled with a dependency count;
-- a node is `Waiting` until the count reaches zero, then `Ready`;
-- completing a node decrements its dependents;
-- refs are resolved when the dependent node becomes ready.
+- every node is registered with a dependency count;
+- a node is held in the scheduler's pending registry and is not started until
+  the count reaches zero;
+- completing a node decrements its dependents and starts them when the count
+  reaches zero;
+- refs are resolved when the dependent node is about to start.
 
 The alternative, continuation scheduling (schedule roots; schedule dependents
 on completion), needs less change in `System` but keeps an event-driven
@@ -102,7 +104,7 @@ Negative:
 
 ## Open questions
 
-- name of the non-ready state (`Waiting` vs `Pending`);
+- name of the non-ready state: tasks stay `Idle` until started, or they could expose a visible `Waiting` state;
 - skip vs cancel semantics and whether skipped dependents are observable;
 - cleanup and lifetime of the output store;
 - how an agent task is created lazily without leaking flow concerns into the

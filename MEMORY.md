@@ -79,6 +79,9 @@ Protocol-agnostic scheduling and abstractions. No provider imports.
   `runFlow` is the recursive dispatcher (`sequence` / `parallel` / agent leaf / op leaf,
   reference resolution, `stopWhen`), and `runRootFlow` drives the scheduler to completion.
   `pendingFlows` keeps `run` alive while a flow has not scheduled its leaves yet.
+  `schedule(task, dependsOn)` defers `start` until dependencies complete; `pendingTasks`,
+  `dependents` and `completed` implement readiness, and unresolved dependencies are
+  reported instead of hanging.
 - `TaskFactory` — vendor-neutral interface (`create`/`tasksFor`/`usage`, all in terms of
   `AgenticTask`/`TokenUsage`); `ProviderTaskFactory` implements it. `SystemResources` is just
   `env` + `callTool` + `callModel`.
@@ -212,7 +215,7 @@ The switch in `agenticLoop` is exhaustive: an unmatched `StopReason` falls into 
 6. ~~**`subTasks` factory in `run.ts` has dual responsibility**~~ — RESOLVED (session 45): extracted a task factory with an explicit `TaskLedger`. Creation and tracking are now named concerns inside the factory; `run.ts` no longer holds a shadow `taskList`. The encoder was folded into `Task.from`. `callAgent` became `System.spawn`, so `Drivers` holds no factory and `SystemResources` is just `env` + `callTool` + `callModel`. IO (`mcpConnect`, `loadAgents`) stays in `run.ts`.
 7. ~~**Flow ops are defined but not executable yet**~~ — RESOLVED (session 50): `FlowOps` executes via Node `fs` with `DATA_PATH` confinement; `System.runFlow` resolves references and executes ops.
 8. **DSL auto IDs reset per `defineFlow`** — steps created outside the build callback keep older IDs; use explicit `{ id }` for prebuilt or shared steps.
-9. **Flow execution still uses the interim dual driver** — `runFlow`/`runRootFlow`/`pendingFlows` remain until increments 2-4 of decision 007 land; `Schedulable` and `OpTask` are increment 1.
+9. **Flow execution still uses the interim dual driver** — `runFlow`/`runRootFlow`/`pendingFlows` remain until increments 3-4 of decision 007 land; `Schedulable`/`OpTask` and dependency-aware scheduling are increments 1-2.
 
 ---
 

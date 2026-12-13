@@ -32,6 +32,11 @@ class FlowStopError extends Error {
     }
 }
 
+interface PendingTask {
+    readonly task: Schedulable;
+    remaining: number;
+}
+
 export class System {
     private constructor(drivers: SystemResources, logger: Logger, factory: TaskFactory) {
         this.drivers = drivers;
@@ -53,14 +58,60 @@ export class System {
 
     protected idCounter = 0;
     protected readonly taskList: Schedulable[] = [];
+    protected readonly pendingTasks = new Map<Schedulable, PendingTask>();
+    protected readonly dependents = new Map<Schedulable, Schedulable[]>();
+    protected readonly completed = new Set<Schedulable>();
     protected pendingFlows = 0;
 
     drivers: SystemResources;
     protected readonly logger: Logger;
     protected readonly factory: TaskFactory;
 
-    schedule(task: Schedulable) {
+    schedule(task: Schedulable, dependsOn: Schedulable[] = []): Schedulable {
+        const incomplete = dependsOn.filter((dependency) => !this.completed.has(dependency));
+
+        if (incomplete.length === 0) {
+            this.enqueue(task);
+            return task;
+        }
+
+        this.pendingTasks.set(task, { task, remaining: incomplete.length });
+
+        for (const dependency of incomplete) {
+            const dependents = this.dependents.get(dependency) ?? [];
+
+            dependents.push(task);
+            this.dependents.set(dependency, dependents);
+        }
+
+        return task;
+    }
+
+    private enqueue(task: Schedulable) {
         this.taskList.unshift(task.start(this.idCounter++));
+    }
+
+    private completeTask(task: Schedulable) {
+        if (this.completed.has(task)) return;
+
+        this.completed.add(task);
+
+        const dependents = this.dependents.get(task) ?? [];
+
+        this.dependents.delete(task);
+
+        for (const dependent of dependents) {
+            const pending = this.pendingTasks.get(dependent);
+
+            if (pending == null) continue;
+
+            pending.remaining -= 1;
+
+            if (pending.remaining === 0) {
+                this.pendingTasks.delete(dependent);
+                this.enqueue(dependent);
+            }
+        }
     }
 
     createTask(agentName: string, parameters: Record<string, any>, logger: Logger) {
@@ -88,8 +139,12 @@ export class System {
 
         while (true) {
             if (this.taskList.length === 0 && this.resultMap.size === 0 && this.pendingFlows === 0) {
-                this.logger.log('No tasks to run, exiting.');
-                break;
+                if (this.pendingTasks.size === 0) {
+                    this.logger.log('No tasks to run, exiting.');
+                    break;
+                }
+
+                throw new Error(`Unresolved task dependencies (${this.pendingTasks.size} pending)`);
             }
 
             const task = await this.nextTask(this.taskList);
@@ -108,7 +163,10 @@ export class System {
 
                 const { done, value: call } = task.step(result);
 
-                if (done === true) continue;
+                if (done === true) {
+                    this.completeTask(task);
+                    continue;
+                }
 
                 const callResult = this.onSystemCall(call);
 
