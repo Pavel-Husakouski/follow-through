@@ -36,7 +36,7 @@ test('discussion-analysis keeps the validator stop and analysis parallel', () =>
     assert.equal(flow.flow, 'sequence');
 
     const validate = flow.steps[1] as unknown as { id: string; stopWhen: string };
-    assert.equal(validate.id, 'validate');
+    assert.equal(validate.id, 'validator-1');
     assert.equal(validate.stopWhen, 'PIPELINE_STOP');
 
     const analysis = flow.steps[3] as unknown as { flow: 'parallel'; branches: Array<{ agent: string }> };

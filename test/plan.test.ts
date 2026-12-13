@@ -70,8 +70,8 @@ test('formats a plan as a readable tree', () => {
     const text = formatFlow(template.flow);
 
     assert.match(text, /^sequence/m);
-    assert.match(text, /op ensureDir id=prepare/);
-    assert.match(text, /agent validator id=validate/);
+    assert.match(text, /op ensureDir id=ensureDir-1/);
+    assert.match(text, /agent validator id=validator-1/);
     assert.match(text, /parallel/);
-    assert.match(text, /agent compiler id=compile/);
+    assert.match(text, /agent compiler id=compiler-1/);
 });

@@ -31,20 +31,17 @@ export function discussionAnalysis(agents: Record<string, Agent>): FlowDefinitio
             const parsed = `${OUTPUT_DIR}/parsed.md`;
 
             return sequence(
-                ensureDir({ path: OUTPUT_DIR }, { id: 'prepare' }),
-                validator(
-                    { SOURCE_FILE, TARGET_FILE: `${OUTPUT_DIR}/validation.md` },
-                    { id: 'validate', stopWhen: 'PIPELINE_STOP' },
-                ),
-                parser({ SOURCE_FILE, TARGET_FILE: parsed }, { id: 'parse' }),
+                ensureDir({ path: OUTPUT_DIR }),
+                validator({ SOURCE_FILE, TARGET_FILE: `${OUTPUT_DIR}/validation.md` }, { stopWhen: 'PIPELINE_STOP' }),
+                parser({ SOURCE_FILE, TARGET_FILE: parsed }),
                 parallel(
-                    summarizer({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/summary.md` }, { id: 'summarize' }),
-                    profiler({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/positions.md` }, { id: 'positions' }),
-                    tactician({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/tactics.md` }, { id: 'tactics' }),
-                    auditor({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/audit.md` }, { id: 'audit' }),
+                    summarizer({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/summary.md` }),
+                    profiler({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/positions.md` }),
+                    tactician({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/tactics.md` }),
+                    auditor({ SOURCE_FILE: parsed, TARGET_FILE: `${OUTPUT_DIR}/audit.md` }),
                 ),
-                auditSplitter({ SOURCE_FILE: `${OUTPUT_DIR}/audit.md`, OUTPUT_DIR }, { id: 'split' }),
-                compiler({ SOURCE_FILE, OUTPUT_DIR }, { id: 'compile' }),
+                auditSplitter({ SOURCE_FILE: `${OUTPUT_DIR}/audit.md`, OUTPUT_DIR }),
+                compiler({ SOURCE_FILE, OUTPUT_DIR }),
             );
         },
     );
