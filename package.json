@@ -5,7 +5,7 @@
     "scripts": {
         "start": "NODE_OPTIONS=--use-system-ca tsx --env-file=.env src/run.ts",
         "check-mcp": "tsx --env-file=.env scripts/check-mcp.ts",
-        "test": "node --import tsx --test test/resolveSlot.test.ts",
+        "test": "node --import tsx --test test/resolveSlot.test.ts test/flow.test.ts",
         "build": "tsc"
     },
     "dependencies": {

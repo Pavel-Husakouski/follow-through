@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-12-11 (session 49)_
+> _Last updated: 2026-12-13 (session 50)_
 
 ---
 
@@ -12,6 +12,17 @@
 A **multi-agent orchestration runtime** that drives agents cooperatively through an
 OpenAI-compatible provider (LiteLLM). Agents are defined as YAML files, they communicate
 with external tools via MCP (Model Context Protocol), and they can spawn child agents at runtime.
+
+### Current direction
+
+Decision [006](decisions/006-orchestrator-as-planner.md) makes **plan-once** the default for
+free-form user input: an intake agent produces a typed brief, a planner agent selects and
+parameterizes an approved flow template, the plan is validated and confirmed, and
+`System.runFlow` executes it deterministically. The LLM is the planner, not the execution
+loop. Flows distinguish agent leaves (prompt-driven) from deterministic ops with typed
+input/output contracts; op outputs are consumed through references. The first slice is
+specified in [`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
+and targets `an-inspector-parsed-parallel` expressed as a flow.
 
 ---
 
@@ -24,6 +35,7 @@ The runtime has four layers, each in its own directory under `src/`.
 - `TASKS.md` — task list for upcoming features
 - `AGENTS.md` — project instructions (`CLAUDE.md` is a one-line pointer to it)
 - `decisions/` — ADR-style decision records
+- `plans/` — implementation plans (`000-plan-once-vertical-slice.md`)
 - `MEMORY.md` — this file
 
 ### Entry point (`src/run.ts`, `src/drivers.ts`)
@@ -76,6 +88,19 @@ Protocol-agnostic scheduling and abstractions. No provider imports.
   interpolation), `toValues()` (validates and maps spawn-time parameters), `substituteParameters()`.
 - `Definitions` — `StopReason` enum, `TaskDefinition` value type (`agent`, `tools`, `values`,
   `journal`).
+- `Flow` — flow value types: `FlowLeaf` (agent), `FlowOp` (deterministic utility),
+  `sequence`/`parallel` nodes, plus typed references (`{ ref: '<stepId>.<output>' }`),
+  `interpolateFlow()` and the `isFlowNode`/`isFlowOp` guards. A flow root may be a leaf: a
+  single-step flow is just the leaf, with no `single` wrapper.
+- `FlowOps` — built-in op registry (`ensureDir`, `writeText`, `readText`, `listFiles`, `copy`,
+  `move`, `remove`) with declared input/output `ValueType`s, optional inputs and allowed
+  values. Definitions only; execution belongs to the engine stage.
+- `FlowDsl` — function-based authoring. `step(name)`/`steps(agents)` create agent leaves
+  (bound `steps` validate declared parameters immediately), `sequence`/`parallel` build
+  nodes, op helpers (`ensureDir`, `writeText`, ...) return handles with typed `out` refs, and
+  `defineFlow(name, parameters, build)` renders `{{PARAM}}` placeholders into the build
+  callback. Auto IDs are `<stepName>-<n>` with a per-name counter reset per `defineFlow`;
+  explicit `{ id }` overrides and should be used for steps referenced from shared fragments.
 
 ### Provider (`src/provider/`)
 
@@ -111,6 +136,10 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
 - `definitions` — `loadAgents(agentsPath)`: lists `*.yaml` files and reads each into a
   `Record<string, Agent>` keyed by filename stem. `toDefinition(agent, values, tools)`: builds a
   `TaskDefinition` from a pre-loaded agent (pure, no IO)
+- `flows` — `loadFlow`/`loadFlows` and `validateFlowDefinition`: validates the tree against
+  loaded agents and the op registry, rejects unknown or undeclared agent parameters, unknown
+  op inputs, duplicate IDs and bad references, and enforces reference ordering (a ref must
+  point to an earlier step; parallel branches cannot see siblings)
 - `builtins` — `spawn_agent` synthetic tool definition
 
 ### Agent YAML files (`agents/`)
@@ -168,6 +197,8 @@ The switch in `agenticLoop` is exhaustive: an unmatched `StopReason` falls into 
 4. **`move-files.yaml` is unused** — not referenced anywhere in the pipeline. Candidate for removal.
 5. ~~**`AnthropicTask.createCallAgent` return type is `CallAgent | null`**~~ — RESOLVED (session 48): the provider rewrite dropped the misleading `| null`; `ProviderTask.createCallAgent` returns `CallAgent`.
 6. ~~**`subTasks` factory in `run.ts` has dual responsibility**~~ — RESOLVED (session 45): extracted a task factory with an explicit `TaskLedger`. Creation and tracking are now named concerns inside the factory; `run.ts` no longer holds a shadow `taskList`. The encoder was folded into `Task.from`. `callAgent` became `System.spawn`, so `Drivers` holds no factory and `SystemResources` is just `env` + `callTool` + `callModel`. IO (`mcpConnect`, `loadAgents`) stays in `run.ts`.
+7. **Flow ops are defined but not executable yet** — `flowOps` declares contracts; the engine stage must implement execution, path confinement to `DATA_PATH`, and reference resolution.
+8. **DSL auto IDs reset per `defineFlow`** — steps created outside the build callback keep older IDs; use explicit `{ id }` for prebuilt or shared steps.
 
 ---
 
