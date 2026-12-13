@@ -1,0 +1,36 @@
+{
+    "name": "@beeff/cadence",
+    "version": "0.1.0",
+    "description": "Agentic orchestration library with a flow DSL and an OpenAI-compatible provider.",
+    "type": "module",
+    "main": "./lib/index.js",
+    "types": "./lib/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/index.d.ts",
+            "import": "./lib/index.js",
+            "default": "./lib/index.js"
+        }
+    },
+    "sideEffects": false,
+    "files": [
+        "lib"
+    ],
+    "scripts": {
+        "clean": "rm -rf lib",
+        "build": "npm run clean && ../node_modules/.bin/tsc --project ./tsconfig.build.json",
+        "typecheck": "../node_modules/.bin/tsc --project ./tsconfig.json",
+        "test": "npm run typecheck && node --import tsx --test test/*.test.ts"
+    },
+    "engines": {
+        "node": ">=20.19"
+    },
+    "license": "MIT",
+    "devDependencies": {
+        "@modelcontextprotocol/sdk": "^1.0.0",
+        "@types/node": "^22.0.0",
+        "openai": "^7.72.0",
+        "tsx": "^4.0.0",
+        "typescript": "^6.0.2"
+    }
+}

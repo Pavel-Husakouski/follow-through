@@ -1,0 +1,6 @@
+node_modules
+pckg.core/lib
+pckg.test/dist
+pckg.test/data
+package-lock.json
+.idea

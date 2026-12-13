@@ -2,7 +2,9 @@
 node_modules
 *.env
 dist
-data/input
-data/output
-data/runs
-data/stage7*.log
+pckg.core/lib
+pckg.test/dist
+pckg.test/data/input
+pckg.test/data/output
+pckg.test/data/runs
+pckg.test/data/stage7*.log

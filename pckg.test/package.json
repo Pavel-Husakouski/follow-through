@@ -1,0 +1,32 @@
+{
+    "name": "@beeff/cadence-test",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "description": "Discussion-analysis app and integration tests for @beeff/cadence.",
+    "scripts": {
+        "build": "npm run build --workspace @beeff/cadence && node scripts/build.mjs",
+        "prestart": "npm --prefix .. run build",
+        "start": "NODE_OPTIONS=--use-system-ca node --env-file=../.env dist/run.js",
+        "preplan": "npm run build --workspace @beeff/cadence",
+        "plan": "NODE_OPTIONS=--use-system-ca ../node_modules/.bin/tsx --env-file=../.env src/plan.ts",
+        "precheck-mcp": "npm run build --workspace @beeff/cadence",
+        "check-mcp": "../node_modules/.bin/tsx --env-file=../.env scripts/check-mcp.ts",
+        "typecheck": "../node_modules/.bin/tsc --project ./tsconfig.json",
+        "pretest": "npm run build --workspace @beeff/cadence",
+        "test": "node --import tsx --test test/*.test.ts"
+    },
+    "dependencies": {
+        "@beeff/cadence": "*",
+        "@modelcontextprotocol/sdk": "^1.0.0",
+        "js-yaml": "^4.1.0"
+    },
+    "devDependencies": {
+        "@types/js-yaml": "^4.0.9",
+        "@types/node": "^22.0.0",
+        "esbuild": "^0.27.7",
+        "openai": "^7.72.0",
+        "tsx": "^4.0.0",
+        "typescript": "^6.0.2"
+    }
+}

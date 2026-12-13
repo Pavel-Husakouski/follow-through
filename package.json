@@ -1,24 +1,27 @@
 {
-    "name": "nano-orchestrator",
+    "name": "fluffy-octo-umbrella",
     "version": "1.0.0",
+    "private": true,
     "type": "module",
+    "description": "Workspace for the @beeff/cadence library and the discussion-analysis app",
+    "workspaces": [
+        "pckg.core",
+        "pckg.test"
+    ],
     "scripts": {
-        "start": "NODE_OPTIONS=--use-system-ca tsx --env-file=.env src/run.ts",
-        "plan": "NODE_OPTIONS=--use-system-ca tsx --env-file=.env src/plan.ts",
-        "check-mcp": "tsx --env-file=.env scripts/check-mcp.ts",
-        "test": "node --import tsx --test test/resolveSlot.test.ts test/flow.test.ts test/flowEngine.test.ts test/templates.test.ts test/plan.test.ts",
-        "build": "tsc"
-    },
-    "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.0.0",
-        "js-yaml": "^4.1.0",
-        "prettier": "^3.8.2"
+        "build": "npm run build -w pckg.test",
+        "build:core": "npm run build -w pckg.core",
+        "typecheck": "npm run typecheck -w pckg.core && npm run typecheck -w pckg.test",
+        "start": "npm run start -w pckg.test --",
+        "plan": "npm run plan -w pckg.test --",
+        "check-mcp": "npm run check-mcp -w pckg.test",
+        "test:core": "npm run test -w pckg.core",
+        "test:test": "npm run test -w pckg.test",
+        "test": "npm run --workspaces test",
+        "format": "prettier --write .",
+        "format:check": "prettier --check ."
     },
     "devDependencies": {
-        "@types/js-yaml": "^4.0.9",
-        "@types/node": "^22.0.0",
-        "openai": "^7.72.0",
-        "tsx": "^4.0.0",
-        "typescript": "^6.0.2"
+        "prettier": "^3.8.2"
     }
 }
