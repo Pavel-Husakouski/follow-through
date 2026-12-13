@@ -3,7 +3,7 @@
 **Status: Accepted (2026-12-13)**
 
 > Builds on the declarative flow system in
-> [`000-dedicated-flow.md`](000-dedicated-flow.md). This decision chooses the
+> [`002-1-flows.md`](002-1-flows.md). This decision chooses the
 > default invocation path for the intended use case: free-form user input is
 > turned into a plan by an LLM, then executed deterministically.
 
@@ -120,9 +120,9 @@ Negative:
   approved templates. Templates make the planner's output space small and
   validation strong; free composition is added once the slice is stable.
 
-## Relation to decision 000
+## Relation to decision 002-1
 
-`000-dedicated-flow.md` describes two invocation paths: an agent emits one
+`002-1-flows.md` describes two invocation paths: an agent emits one
 `flow` tool call, or a static plan runs with no orchestrator. This decision
 makes the static, plan-once path the default. The `flow` tool-call surface
 remains valid for later use and is not required by the first slice.
