@@ -54,20 +54,11 @@ async function main(): Promise<void> {
 
     try {
         if (options.planFile != null) {
-            await runStoredPlan(system, factory, agents, options.planFile, options.assumeYes, runLogger, logger);
+            await runStoredPlan(system, factory, agents, options.planFile, options.assumeYes, runLogger);
             return;
         }
 
-        await runNewPlan(
-            system,
-            factory,
-            agents,
-            env.dataPath,
-            options.inputFile,
-            options.assumeYes,
-            runLogger,
-            logger,
-        );
+        await runNewPlan(system, factory, agents, env.dataPath, options.inputFile, options.assumeYes, runLogger);
     } finally {
         await client.close();
     }
@@ -81,9 +72,8 @@ async function runNewPlan(
     inputFile: string,
     assumeYes: boolean,
     runLogger: BufferedLogger,
-    logger: Logger,
 ): Promise<void> {
-    const runDir = createRunDir(dataPath, logger);
+    const runDir = createRunDir(dataPath, runLogger);
     const sourceFile = path.join(runDir, 'input.txt');
     const outputDir = path.join(runDir, 'output');
     const briefFile = path.join(runDir, 'brief.json');
@@ -112,20 +102,14 @@ async function runNewPlan(
     const brief = loadBrief(briefFile);
 
     if (brief.status === 'needs_input') {
-        printQuestions(brief, logger);
+        printQuestions(brief, runLogger);
         writeArtifacts(runDir, runLogger, factory);
         return;
     }
 
-    const plan = await planWithRepair(
-        system,
-        agents,
-        { briefFile, catalogFile, planFile, errorsFile },
-        runLogger,
-        logger,
-    );
+    const plan = await planWithRepair(system, agents, { briefFile, catalogFile, planFile, errorsFile }, runLogger);
 
-    await executePlan(system, factory, plan, brief, runDir, assumeYes, runLogger, logger);
+    await executePlan(system, factory, plan, brief, runDir, assumeYes, runLogger);
 }
 
 async function runStoredPlan(
@@ -135,14 +119,13 @@ async function runStoredPlan(
     planPath: string,
     assumeYes: boolean,
     runLogger: BufferedLogger,
-    logger: Logger,
 ): Promise<void> {
     const planFile = path.resolve(planPath);
     const runDir = path.dirname(planFile);
     const plan = loadFlow(planFile, agents);
     const brief = loadBrief(path.join(runDir, 'brief.json'));
 
-    await executePlan(system, factory, plan, brief, runDir, assumeYes, runLogger, logger);
+    await executePlan(system, factory, plan, brief, runDir, assumeYes, runLogger);
 }
 
 async function planWithRepair(
@@ -150,7 +133,6 @@ async function planWithRepair(
     agents: Record<string, Agent>,
     files: PlannerFiles,
     runLogger: BufferedLogger,
-    logger: Logger,
 ): Promise<FlowDefinition> {
     let lastError = 'unknown error';
 
@@ -173,7 +155,7 @@ async function planWithRepair(
             lastError = (error as Error).message;
 
             writeFileSync(files.errorsFile, lastError, { encoding: 'utf8' });
-            logger.error(`Plan attempt ${attempt + 1} failed: ${lastError}`);
+            runLogger.error(`Plan attempt ${attempt + 1} failed: ${lastError}`);
         }
     }
 
@@ -188,22 +170,21 @@ async function executePlan(
     runDir: string,
     assumeYes: boolean,
     runLogger: BufferedLogger,
-    logger: Logger,
 ): Promise<void> {
     requireBriefValues(brief, Object.keys(plan.parameters ?? {}));
 
-    logger.log(`Plan: ${plan.name}`);
-    logger.log(formatFlow(plan.flow));
+    runLogger.log(`Plan: ${plan.name}`);
+    runLogger.log(formatFlow(plan.flow));
 
     if (!assumeYes && !(await confirm())) {
-        logger.log('Plan not executed.');
+        runLogger.log('Plan not executed.');
         writeArtifacts(runDir, runLogger, factory);
         return;
     }
 
     const result = await system.runFlow(plan.flow, brief.values, runLogger);
 
-    logger.log(result.stopped ? `Flow stopped: ${result.reason ?? 'stopped'}` : 'Flow completed.');
+    runLogger.log(result.stopped ? `Flow stopped: ${result.reason ?? 'stopped'}` : 'Flow completed.');
 
     writeArtifacts(runDir, runLogger, factory);
 }

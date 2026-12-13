@@ -25,8 +25,10 @@ input/output contracts; op outputs are consumed through references. Decision
 (`runFlow`/`runRootFlow`/`pendingFlows`) with a task graph executed by `System.run`;
 the migration is incremental. The first approved template (`discussion-analysis`) and the
 agent/op/template catalog are in place. Stages 5-6 add `intake`, `planner`, brief validation
-and the `npm run plan` CLI; stage 7 (end-to-end parity) is pending. The first slice is
-specified in [`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
+and the `npm run plan` CLI. Stage 7 passed: both pipelines produced the same 9 output files;
+the new flow used 71,092 processed tokens vs 101,899 for the old orchestrator, with no
+`spawn_agent` routing calls. The first slice is specified in
+[`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
 and targets `an-inspector-parsed-parallel` expressed as a flow.
 
 ---

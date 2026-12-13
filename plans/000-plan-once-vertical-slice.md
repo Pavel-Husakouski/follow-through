@@ -1,8 +1,8 @@
 # Plan-once vertical slice
 
-**Status: stages 1-6 implemented; the flow engine compiles to a task graph per
-[decision 007](../decisions/007-flow-as-task-graph.md) (increments 1-4 done); stage 7
-(end-to-end parity) pending.**
+**Status: stages 1-7 implemented; the flow engine compiles to a task graph per
+[decision 007](../decisions/007-flow-as-task-graph.md) (increments 1-4 done); end-to-end
+parity passed on `data/input/test.md`.**
 
 > Implements the default from
 > [`decisions/006-orchestrator-as-planner.md`](../decisions/006-orchestrator-as-planner.md).
@@ -186,3 +186,18 @@ It must produce the same output files as today's orchestrator version.
 - References can make the plan a dataflow graph. Mitigation: only earlier-step
   references in this slice; parallel branches are isolated and cannot see
   siblings.
+
+## Stage 7 result (2026-12-13)
+
+Both pipelines ran on `data/input/test.md` and exited 0.
+
+- Same 9 output files: `audit-alice.md`, `audit-bob.md`, `audit.md`, `parsed.md`,
+  `positions.md`, `report.md`, `summary.md`, `tactics.md`, `validation.md`.
+- New usage: input 60,973, output 10,119, cacheRead 37,632, total 71,092.
+- Old usage: input 91,017, output 10,882, cacheRead 78,463, total 101,899.
+- The new run had no `spawn_agent` calls; it executed `ensureDir` plus 8 agent leaves.
+- Task journals and `intake`/`planner` outputs are stored in the run directory.
+- Content-level differences are model variance: audit violation subheadings differ, and
+  the old `tactics.md` contains an extra unrequested `## Exchange-level observation`.
+- Logging follow-up: the plan tree and node IDs are now written to `log.txt`; the
+  stage-7 run itself printed the tree to the console log.

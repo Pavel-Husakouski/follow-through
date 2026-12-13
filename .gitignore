@@ -4,3 +4,5 @@ node_modules
 dist
 data/input
 data/output
+data/runs
+data/stage7*.log

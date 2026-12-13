@@ -72,6 +72,7 @@ export class FlowOpTask extends TaskBase<OpOutputs, OpOutputs> {
 
         const inputs = resolveArgs(this.flowOp.args, this.run.outputs);
 
+        this.context.logger.log(`[flow] ${this.flowOp.id ?? this.flowOp.op}: op ${this.flowOp.op}`);
         this._state = TaskState.Blocked;
 
         const outputs = yield CallOp.from(this.flowOp, inputs, this.context);
@@ -103,6 +104,7 @@ export class FlowAgentTask extends TaskBase<FlowAgentResult, string> {
 
         const values = resolveParameters(this.agentStep.parameters, this.run.outputs);
 
+        this.logger.log(`[flow] ${this.agentStep.id ?? this.agentStep.agent}: agent ${this.agentStep.agent}`);
         this._state = TaskState.Blocked;
 
         const text = yield CallFlowAgent.from(this.agentStep.agent, values, this.logger);
