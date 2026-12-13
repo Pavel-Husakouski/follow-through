@@ -23,7 +23,8 @@ loop. Flows distinguish agent leaves (prompt-driven) from deterministic ops with
 input/output contracts; op outputs are consumed through references. Decision
 [007](decisions/007-flow-as-task-graph.md) replaces the interim flow engine
 (`runFlow`/`runRootFlow`/`pendingFlows`) with a task graph executed by `System.run`;
-the migration is incremental. The first slice is specified in
+the migration is incremental. The first approved template (`discussion-analysis`) and the
+agent/op/template catalog are in place. The first slice is specified in
 [`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
 and targets `an-inspector-parsed-parallel` expressed as a flow.
 
@@ -162,6 +163,9 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
   loaded agents and the op registry, rejects unknown or undeclared agent parameters, unknown
   op inputs, duplicate IDs and bad references, and enforces reference ordering (a ref must
   point to an earlier step; parallel branches cannot see siblings)
+- `catalog` — `buildCatalog(agents, templates)`: serializable catalog of agents (name,
+  description, parameters), ops (name, description, inputs, outputs) and templates. Op
+  implementations are excluded.
 - `builtins` — `spawn_agent` synthetic tool definition
 
 ### Agent YAML files (`agents/`)
@@ -175,7 +179,14 @@ Orchestrators (`smart`): `orchestrator`, `an-inspector-direct`, `an-inspector-on
 `an-inspector-parsed`, `an-inspector-parsed-parallel`.
 
 Workers (`fast`): `parser`, `parser-stripper`, `summarizer`, `profiler`, `tactician`,
-`auditor`, `audit-splitter`, `validator`, `move-files`, `cache-loader`.
+`auditor`, `audit-splitter`, `validator`, `compiler`, `move-files`, `cache-loader`.
+
+### Templates (`src/templates/`)
+
+- `discussionAnalysis(agents)` — first approved flow template: `ensureDir`, `validator`
+  with `stopWhen: PIPELINE_STOP`, `parser`, `parallel[summarizer, profiler, tactician,
+  auditor]`, `audit-splitter`, `compiler`. Requires those agents in the catalog.
+- `builtInTemplates(agents)` — returns the approved template set for the catalog.
 
 ---
 
