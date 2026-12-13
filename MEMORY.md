@@ -24,8 +24,9 @@ input/output contracts; op outputs are consumed through references. Decision
 [007](decisions/007-flow-as-task-graph.md) replaces the interim flow engine
 (`runFlow`/`runRootFlow`/`pendingFlows`) with a task graph executed by `System.run`;
 the migration is incremental. The first approved template (`discussion-analysis`) and the
-agent/op/template catalog are in place. The first slice is specified in
-[`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
+agent/op/template catalog are in place. Stages 5-6 add `intake`, `planner`, brief validation
+and the `npm run plan` CLI; stage 7 (end-to-end parity) is pending. The first slice is
+specified in [`plans/000-plan-once-vertical-slice.md`](plans/000-plan-once-vertical-slice.md)
 and targets `an-inspector-parsed-parallel` expressed as a flow.
 
 ---
@@ -49,6 +50,13 @@ list (`mcpTools + env.builtInTools`), builds a `ProviderTaskFactory` (typed as t
 `TaskFactory`), wires a `Drivers` via `Drivers.from(env, mcp)`, creates the root tasks (via
 `factory.create`), runs them with `System.run(...)`, calls `drivers.close()`, and writes
 per-root logs/usage.
+
+`src/plan.ts` is the plan-once CLI (`npm run plan -- <input-file> [--yes]` or
+`--plan <run>/plan.yaml`). It creates `DATA_PATH/runs/<id>`, copies the input to `input.txt`,
+writes `catalog.json`, runs `intake`, validates `brief.json`, runs `planner` with a bounded
+repair loop, validates `plan.yaml`, prints the flow tree, asks for confirmation, executes
+with `System.runFlow`, and writes `usage.json`, `log.txt` and task journals. A stored plan can
+be re-run from its directory without intake or planner.
 
 `Drivers` (`src/drivers.ts`) is the model-side I/O boundary, implementing `SystemResources`.
 `Drivers.from(env, mcp)` just stores `env` and the mcp client. It exposes `close()` (closes
@@ -166,6 +174,11 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
 - `catalog` — `buildCatalog(agents, templates)`: serializable catalog of agents (name,
   description, parameters), ops (name, description, inputs, outputs) and templates. Op
   implementations are excluded.
+- `brief` — `loadBrief`/`validateBrief`/`requireBriefValues`: the intake result is a JSON
+  brief with `status` (`ready` or `needs_input`), `summary`, `values` and optional
+  `questions`; required plan values are checked against it.
+- `planFormat` — `formatFlow` renders a plan as an indented agent/op/sequence/parallel tree
+  for confirmation and logs.
 - `builtins` — `spawn_agent` synthetic tool definition
 
 ### Agent YAML files (`agents/`)
@@ -174,6 +187,8 @@ Loaded at runtime. Each defines `name`, `description`, `model` (a slot key: `fas
 `smart`, resolved to a real model id via `LLM_MODEL_<SLOT>` at task creation), `tools` (list of
 `{ mcp, actions }` objects), `parameters`, and `prompt` (with `{{PARAM}}` interpolation).
 `maxTokens` was removed — no output limit is sent.
+
+Planning (`smart`): `intake`, `planner`.
 
 Orchestrators (`smart`): `orchestrator`, `an-inspector-direct`, `an-inspector-oneshot`,
 `an-inspector-parsed`, `an-inspector-parsed-parallel`.
