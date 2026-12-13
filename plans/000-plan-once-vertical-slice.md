@@ -1,7 +1,7 @@
 # Plan-once vertical slice
 
-**Status: stages 1-2 implemented; the flow engine is being refactored to a task graph per
-[decision 007](../decisions/007-flow-as-task-graph.md) (increments 1-2 done); stages 3-7
+**Status: stages 1-2 implemented; the flow engine now compiles to a task graph per
+[decision 007](../decisions/007-flow-as-task-graph.md) (increments 1-4 done); stages 3-7
 pending.**
 
 > Implements the default from

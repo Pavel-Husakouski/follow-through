@@ -367,3 +367,31 @@ test('reports unresolved dependencies', async () => {
         await assert.rejects(() => system.run([]), /Unresolved task dependencies/);
     });
 });
+
+test('resolves references produced by parallel branches', async () => {
+    await withTempDir(async (dir) => {
+        const plan = defineFlow('parallel-ref', {}, () => {
+            const write = writeText({ path: path.join(dir, 'a.txt'), text: 'a' }, { id: 'write' });
+            const read = readText({ path: write.out.path }, { id: 'read' });
+
+            return sequence(parallel(write, ensureDir({ path: path.join(dir, 'other') })), read);
+        });
+
+        const result = await systemFor(dir, new StubTaskFactory()).runRootFlow(plan.flow, {}, logger);
+
+        assert.equal(result.outputs['read'].text, 'a');
+    });
+});
+
+test('rejects duplicate step ids across parallel branches', async () => {
+    await withTempDir(async (dir) => {
+        const plan = defineFlow('dup', {}, () =>
+            parallel(ensureDir({ path: 'a' }, { id: 'same' }), ensureDir({ path: 'b' }, { id: 'same' })),
+        );
+
+        await assert.rejects(
+            () => systemFor(dir, new StubTaskFactory()).runRootFlow(plan.flow, {}, logger),
+            /Duplicate flow step id: same/,
+        );
+    });
+});

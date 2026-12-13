@@ -1,5 +1,6 @@
 import type { System } from './System';
-import { Schedulable, TaskState } from './AgenticTask';
+import { TaskState } from './AgenticTask';
+import { TaskBase } from './TaskBase';
 import { SystemCall } from './SystemCall';
 import { FlowOp } from './Flow';
 import { flowOps, OpContext, OpInputs, OpOutputs } from './FlowOps';
@@ -28,59 +29,22 @@ export class CallOp extends SystemCall {
     }
 }
 
-export class OpTask implements Schedulable {
-    private _state = TaskState.Idle;
-    private _resolve!: (value: OpOutputs) => void;
-    private _reject!: (reason: unknown) => void;
-    private loop: Generator<SystemCall, void, OpOutputs>;
-
-    readonly result: Promise<OpOutputs> = new Promise<OpOutputs>((resolve, reject) => {
-        this._resolve = resolve;
-        this._reject = reject;
-    });
-
+export class OpTask extends TaskBase<OpOutputs, OpOutputs> {
     constructor(
         readonly name: string,
         readonly op: FlowOp,
         readonly inputs: OpInputs,
         readonly context: OpContext,
-    ) {}
-
-    get state(): TaskState {
-        return this._state;
+    ) {
+        super();
     }
 
-    start(id: number): this {
-        if (this.loop != null) {
-            throw new Error(`[${id}] task has begun already`);
-        }
-
-        this._state = TaskState.Ready;
-        this.loop = this.opLoop();
-
-        return this;
-    }
-
-    step(value: any) {
-        if (this.loop == null) {
-            throw new Error(`[${this.name}] task has not been started`);
-        }
-
-        try {
-            return this.loop.next(value);
-        } catch (error) {
-            this._state = TaskState.Error;
-            this._reject(error);
-            throw error;
-        }
-    }
-
-    private *opLoop(): Generator<SystemCall, void, OpOutputs> {
+    protected *taskLoop(): Generator<SystemCall, void, OpOutputs> {
         this._state = TaskState.Blocked;
 
         const outputs = yield CallOp.from(this.op, this.inputs, this.context);
 
         this._state = TaskState.Done;
-        this._resolve(outputs);
+        this.complete(outputs);
     }
 }

@@ -1,6 +1,6 @@
 # Flows Compile to Task Graphs
 
-**Status: Accepted (2026-12-13)**
+**Status: Accepted (2026-12-13); implemented (increments 1-4).**
 
 > Supersedes the execution model in stage 2 of
 > [`plans/000-plan-once-vertical-slice.md`](../plans/000-plan-once-vertical-slice.md):

@@ -5,31 +5,14 @@ import { isResolved, Logger } from '../utils';
 import { SystemCall } from './SystemCall';
 import { CallAgent, CallModel, CallTool, RawToolResult } from './Calls';
 import { TaskFactory } from './TaskFactory';
-import { FlowLeaf, FlowNode, FlowOp, FlowStep, FlowValue, interpolateFlow, isFlowNode, isFlowOp } from './Flow';
-import { flowOps, OpOutputs } from './FlowOps';
+import { FlowStep, interpolateFlow } from './Flow';
+import { FlowCompiler } from './FlowCompiler';
+import { FlowRunResult } from './FlowResult';
 
 export interface SystemResources {
     env: Env;
     callTool(call: CallTool, system: System): Promise<RawToolResult>;
     callModel(call: CallModel, system: System): Promise<unknown>;
-}
-
-export interface FlowRunResult {
-    stopped: boolean;
-    reason?: string;
-    outputs: Record<string, OpOutputs>;
-}
-
-interface FlowRunContext {
-    outputs: Map<string, OpOutputs>;
-    logger: Logger;
-}
-
-class FlowStopError extends Error {
-    constructor(readonly reason: string) {
-        super(reason);
-        this.name = 'FlowStopError';
-    }
 }
 
 interface PendingTask {
@@ -61,7 +44,6 @@ export class System {
     protected readonly pendingTasks = new Map<Schedulable, PendingTask>();
     protected readonly dependents = new Map<Schedulable, Schedulable[]>();
     protected readonly completed = new Set<Schedulable>();
-    protected pendingFlows = 0;
 
     drivers: SystemResources;
     protected readonly logger: Logger;
@@ -130,6 +112,18 @@ export class System {
         return { content: result };
     }
 
+    async runAgentTask(agentName: string, values: Record<string, string>, logger: Logger): Promise<string> {
+        const task = this.createTask(agentName, values, logger);
+
+        this.schedule(task);
+
+        logger.log(`[flow] waiting ← ${agentName}`);
+        const response = await task.result;
+        logger.log(`[flow] done ← ${agentName}`);
+
+        return task.toResultText(response);
+    }
+
     async run(initialTaskList: Schedulable[]) {
         let steps = 0;
 
@@ -138,7 +132,7 @@ export class System {
         }
 
         while (true) {
-            if (this.taskList.length === 0 && this.resultMap.size === 0 && this.pendingFlows === 0) {
+            if (this.taskList.length === 0 && this.resultMap.size === 0) {
                 if (this.pendingTasks.size === 0) {
                     this.logger.log('No tasks to run, exiting.');
                     break;
@@ -194,25 +188,20 @@ export class System {
         values: Record<string, string> = {},
         logger: Logger = this.logger,
     ): Promise<FlowRunResult> {
-        this.pendingFlows += 1;
+        const flow = interpolateFlow(step, values);
+        const compiled = new FlowCompiler(this.drivers.env.dataPath, logger).compile(flow);
 
-        const context: FlowRunContext = { outputs: new Map(), logger };
-
-        try {
-            const flow = interpolateFlow(step, values);
-
-            await this.runFlowStep(flow, context, 'flow');
-
-            return { stopped: false, outputs: outputsToRecord(context.outputs) };
-        } catch (error) {
-            if (error instanceof FlowStopError) {
-                return { stopped: true, reason: error.reason, outputs: outputsToRecord(context.outputs) };
-            }
-
-            throw error;
-        } finally {
-            this.pendingFlows -= 1;
+        for (const entry of compiled.tasks) {
+            this.schedule(entry.task, entry.dependsOn);
         }
+
+        await this.run([]);
+
+        if (compiled.completion.state !== TaskState.Done) {
+            throw new Error(`Flow did not complete (${compiled.completion.state})`);
+        }
+
+        return compiled.completion.result;
     }
 
     async runRootFlow(
@@ -220,144 +209,7 @@ export class System {
         values: Record<string, string> = {},
         logger: Logger = this.logger,
     ): Promise<FlowRunResult> {
-        const flow = this.runFlow(step, values, logger);
-        const settled = flow.then(
-            (result) => ({ result }),
-            (error) => ({ error }),
-        );
-
-        await this.run([]);
-
-        const outcome = await settled;
-
-        if ('error' in outcome) {
-            throw outcome.error;
-        }
-
-        return outcome.result;
-    }
-
-    private async runFlowStep(step: FlowStep, context: FlowRunContext, path: string): Promise<void> {
-        if (isFlowNode(step)) {
-            await this.runFlowNode(step, context, path);
-            return;
-        }
-
-        if (isFlowOp(step)) {
-            await this.runFlowOp(step, context, path);
-            return;
-        }
-
-        await this.runFlowAgent(step, context, path);
-    }
-
-    private async runFlowNode(node: FlowNode, context: FlowRunContext, path: string): Promise<void> {
-        if (node.flow === 'sequence') {
-            context.logger.log(`[flow] ${path}: sequence (${node.steps.length})`);
-
-            for (let index = 0; index < node.steps.length; index++) {
-                const child = node.steps[index];
-
-                await this.runFlowStep(child, context, `${path}/${child.id ?? index}`);
-            }
-
-            return;
-        }
-
-        context.logger.log(`[flow] ${path}: parallel (${node.branches.length})`);
-
-        const branchOutputs = await Promise.all(
-            node.branches.map(async (branch, index) => {
-                const branchContext: FlowRunContext = {
-                    outputs: new Map(context.outputs),
-                    logger: context.logger,
-                };
-
-                await this.runFlowStep(branch, branchContext, `${path}/${branch.id ?? index}`);
-
-                return branchContext.outputs;
-            }),
-        );
-
-        for (const outputs of branchOutputs) {
-            for (const [id, output] of outputs) {
-                context.outputs.set(id, output);
-            }
-        }
-    }
-
-    private async runFlowOp(op: FlowOp, context: FlowRunContext, path: string): Promise<void> {
-        const definition = flowOps[op.op];
-
-        if (definition == null) {
-            throw new Error(`Unknown flow op: ${op.op}`);
-        }
-
-        const inputs = Object.fromEntries(
-            Object.entries(op.args).map(([key, value]) => [key, this.resolveFlowValue(value, context)]),
-        ) as Record<string, string | string[]>;
-
-        context.logger.log(`[flow] ${path}: op ${op.op}`);
-
-        const outputs = await definition.execute(inputs, {
-            dataPath: this.drivers.env.dataPath,
-            logger: context.logger,
-        });
-
-        if (op.id != null) {
-            context.outputs.set(op.id, outputs);
-        }
-    }
-
-    private async runFlowAgent(leaf: FlowLeaf, context: FlowRunContext, path: string): Promise<void> {
-        const values = Object.fromEntries(
-            Object.entries(leaf.parameters).map(([key, value]) => [key, this.resolveFlowString(value, context)]),
-        );
-
-        context.logger.log(`[flow] ${path}: agent ${leaf.agent}`);
-
-        const task = this.createTask(leaf.agent, values, context.logger);
-
-        this.schedule(task);
-
-        const response = await task.result;
-        const text = task.toResultText(response);
-
-        if (leaf.stopWhen != null && text.includes(leaf.stopWhen)) {
-            throw new FlowStopError(leaf.stopWhen);
-        }
-    }
-
-    private resolveFlowValue(value: FlowValue, context: FlowRunContext): string | string[] {
-        if (typeof value === 'string') return value;
-
-        const match = /^([^.]+)\.([^.]+)$/.exec(value.ref);
-
-        if (match == null) {
-            throw new Error(`Malformed flow reference: ${value.ref}`);
-        }
-
-        const stepId = match[1];
-        const output = match[2];
-        const outputs = context.outputs.get(stepId);
-
-        if (outputs == null) {
-            throw new Error(`Unresolved flow reference: ${value.ref}`);
-        }
-
-        const resolved = outputs[output];
-
-        if (resolved === undefined) {
-            throw new Error(`Flow step "${stepId}" has no output "${output}"`);
-        }
-
-        return resolved;
-    }
-
-    private resolveFlowString(value: FlowValue, context: FlowRunContext): string {
-        const resolved = this.resolveFlowValue(value, context);
-
-        return typeof resolved === 'string' ? resolved : JSON.stringify(resolved);
+        return this.runFlow(step, values, logger);
     }
 
     private async nextTask(taskList: Schedulable[]) {
@@ -388,8 +240,4 @@ export class System {
     protected onSystemCall(call: SystemCall): Promise<any> {
         return call.execute(this);
     }
-}
-
-function outputsToRecord(outputs: Map<string, OpOutputs>): Record<string, OpOutputs> {
-    return Object.fromEntries(outputs);
 }
