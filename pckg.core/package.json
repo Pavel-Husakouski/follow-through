@@ -1,5 +1,5 @@
 {
-    "name": "@beeff/cadence",
+    "name": "@beeff/sentenza",
     "version": "0.1.0",
     "description": "Agentic orchestration library with a flow DSL and an OpenAI-compatible provider.",
     "type": "module",

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Agent } from '@beeff/cadence';
+import type { Agent } from '@beeff/sentenza';
 import { requireBriefValues, validateBrief } from '../src/config/brief.js';
 import type { Brief } from '../src/config/brief.js';
 import { formatFlow } from '../src/config/planFormat.js';

@@ -1,5 +1,5 @@
-import type { FlowStep, FlowValue } from '@beeff/cadence';
-import { isFlowNode, isFlowOp } from '@beeff/cadence';
+import type { FlowStep, FlowValue } from '@beeff/sentenza';
+import { isFlowNode, isFlowOp } from '@beeff/sentenza';
 
 export function formatFlow(step: FlowStep): string {
     return formatStep(step, 0).join('\n');

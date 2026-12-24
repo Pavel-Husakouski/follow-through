@@ -1,23 +1,23 @@
 {
-    "name": "@beeff/cadence-test",
+    "name": "@beeff/sentenza-test",
     "version": "0.0.0",
     "private": true,
     "type": "module",
-    "description": "Discussion-analysis app and integration tests for @beeff/cadence.",
+    "description": "Discussion-analysis app and integration tests for @beeff/sentenza.",
     "scripts": {
-        "build": "npm run build --workspace @beeff/cadence && node scripts/build.mjs",
+        "build": "npm run build --workspace @beeff/sentenza && node scripts/build.mjs",
         "prestart": "npm --prefix .. run build",
         "start": "NODE_OPTIONS=--use-system-ca node --env-file=../.env dist/run.js",
-        "preplan": "npm run build --workspace @beeff/cadence",
+        "preplan": "npm run build --workspace @beeff/sentenza",
         "plan": "NODE_OPTIONS=--use-system-ca ../node_modules/.bin/tsx --env-file=../.env src/plan.ts",
-        "precheck-mcp": "npm run build --workspace @beeff/cadence",
+        "precheck-mcp": "npm run build --workspace @beeff/sentenza",
         "check-mcp": "../node_modules/.bin/tsx --env-file=../.env scripts/check-mcp.ts",
         "typecheck": "../node_modules/.bin/tsc --project ./tsconfig.json",
-        "pretest": "npm run build --workspace @beeff/cadence",
+        "pretest": "npm run build --workspace @beeff/sentenza",
         "test": "node --import tsx --test test/*.test.ts"
     },
     "dependencies": {
-        "@beeff/cadence": "*",
+        "@beeff/sentenza": "*",
         "@modelcontextprotocol/sdk": "^1.0.0",
         "js-yaml": "^4.1.0"
     },

@@ -1,6 +1,6 @@
 import path from 'node:path';
-import type { Agent, AgenticTask, Logger, TaskFactory } from '@beeff/cadence';
-import { BufferedLogger, ConsoleSink, ProviderTaskFactory, saveTaskLog, System } from '@beeff/cadence';
+import type { Agent, AgenticTask, Logger, TaskFactory } from '@beeff/sentenza';
+import { BufferedLogger, ConsoleSink, ProviderTaskFactory, saveTaskLog, System } from '@beeff/sentenza';
 import { Env, loadEnv } from './config/env.js';
 import { loadAgents } from './config/definitions.js';
 import { Drivers } from './drivers.js';
