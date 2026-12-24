@@ -3,7 +3,7 @@
 > This file is a persistent knowledge base maintained by GitHub Copilot.
 > It is updated after significant exploration or changes to the codebase.
 > **Rule: update this file at the end of every session that includes a code change.**
-> _Last updated: 2026-12-24 (session 52)_
+> _Last updated: 2026-12-24 (session 53)_
 
 ---
 
@@ -12,7 +12,7 @@
 A **multi-agent orchestration runtime** that drives agents cooperatively through an
 OpenAI-compatible provider (LiteLLM). Agents are defined as YAML files, they communicate
 with external tools via MCP (Model Context Protocol), and they can spawn child agents at runtime.
-The runtime is packaged as npm workspaces: `@beeff/sentenza` (`pckg.core/`) is the reusable
+The project/repo and npm packages were renamed from `sentenza` to `follow-through` (session 53). The runtime is packaged as npm workspaces: `@beeff/follow-through` (`pckg.core/`) is the reusable
 library, and `pckg.test/` is the discussion-analysis app plus its integration tests.
 
 ### Current direction
@@ -38,7 +38,7 @@ and targets `an-inspector-parsed-parallel` expressed as a flow.
 ## Architecture
 
 The runtime is an npm workspace with two packages: the reusable library
-`@beeff/sentenza` (`pckg.core/`) and the discussion-analysis app plus its tests
+`@beeff/follow-through` (`pckg.core/`) and the discussion-analysis app plus its tests
 (`pckg.test/`). The root package only orchestrates scripts.
 
 ### Repo root
@@ -54,12 +54,12 @@ The runtime is an npm workspace with two packages: the reusable library
 
 ### Packages
 
-- `pckg.core/` — `@beeff/sentenza`: protocol-agnostic engine, flow DSL/ops,
+- `pckg.core/` — `@beeff/follow-through`: protocol-agnostic engine, flow DSL/ops,
   OpenAI-compatible provider, logging and publishing utilities. Built to `lib/`
   via `tsconfig.build.json`; package unit tests live in `pckg.core/test/`.
-- `pckg.test/` — `@beeff/sentenza-test` (private): agents, data, CLI entry points,
+- `pckg.test/` — `@beeff/follow-through-test` (private): agents, data, CLI entry points,
   plan/config helpers, templates, scripts and integration tests. Imports the
-  library through `@beeff/sentenza` (built `lib/`), never through `src/`.
+  library through `@beeff/follow-through` (built `lib/`), never through `src/`.
   `npm run build` bundles `src/run.ts` (app + library + runtime deps) with esbuild
   into a single ESM file `dist/run.js` (inline sourcemap); `npm start` runs that
   bundle via `node --env-file=../.env`.
@@ -204,7 +204,7 @@ OpenAI-format (LiteLLM) implementation of the core abstractions. Types are impor
   `resolveSlot`, `mcpConfig`, `builtInTools`. Relative paths resolve against the `pckg.test/`
   package root; an absolute path that no longer exists is relocated to `pckg.test/<basename>`,
   so stale absolute paths in `.env` keep working after the workspace move.
-  `resolveSlot`/`spawnAgent` are imported from `@beeff/sentenza`.
+  `resolveSlot`/`spawnAgent` are imported from `@beeff/follow-through`.
 - `definitions` — `loadAgents(agentsPath)`: lists `*.yaml` files and reads each into a
   `Record<string, Agent>` keyed by filename stem
 - `flows` — `loadFlow`/`loadFlows` YAML loaders; re-exports `validateFlowDefinition` from the
@@ -332,7 +332,7 @@ pckg.test/src/run.ts
 - Agent YAML files live in `pckg.test/agents/`, loaded via `loadAgents(env.agentDefPath)`.
 - Data files (input/output) live in `pckg.test/data/`, accessed via `env.dataPath`.
 - Library code lives in `pckg.core/src/`; app code lives in `pckg.test/src/` and imports the
-  library only as `@beeff/sentenza`.
+  library only as `@beeff/follow-through`.
 - Tool results are JSON-stringified before being pushed into the conversation journal.
 - `spawn_agent` is a **builtin synthetic tool** routed to `CallAgent` by `ProviderEncoder.toToolCalls()`; never reaches `callTool()`.
 - Parameter interpolation in prompts uses `{{PARAM_NAME}}` syntax. Substitution is done by `Agent.substituteParameters()` inside `Agent.from()`.

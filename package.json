@@ -1,9 +1,9 @@
 {
-    "name": "sentenza",
+    "name": "follow-through",
     "version": "1.0.0",
     "private": true,
     "type": "module",
-    "description": "Workspace for the @beeff/sentenza library and the discussion-analysis app",
+    "description": "Workspace for the @beeff/follow-through library and the discussion-analysis app",
     "workspaces": [
         "pckg.core",
         "pckg.test"

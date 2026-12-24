@@ -13,7 +13,7 @@ await build({
     outfile: path.join(root, 'dist/run.js'),
     sourcemap: 'inline',
     banner: {
-        js: "import { createRequire as __sentenzaCreateRequire } from 'node:module'; const require = __sentenzaCreateRequire(import.meta.url);",
+        js: "import { createRequire as __followThroughCreateRequire } from 'node:module'; const require = __followThroughCreateRequire(import.meta.url);",
     },
     logLevel: 'info',
 });

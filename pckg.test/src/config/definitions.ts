@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { readdirSync, readFileSync } from 'node:fs';
 import yaml from 'js-yaml';
-import { Agent } from '@beeff/sentenza';
+import { Agent } from '@beeff/follow-through';
 
 export function loadAgents(agentsPath: string): Record<string, Agent> {
     const agents: Record<string, Agent> = {};

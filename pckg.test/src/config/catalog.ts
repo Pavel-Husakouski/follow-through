@@ -1,5 +1,5 @@
-import type { Agent, FlowDefinition, ValueType } from '@beeff/sentenza';
-import { flowOps } from '@beeff/sentenza';
+import type { Agent, FlowDefinition, ValueType } from '@beeff/follow-through';
+import { flowOps } from '@beeff/follow-through';
 
 export interface AgentCatalogEntry {
     name: string;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Agent, FlowStep } from '@beeff/sentenza';
-import { validateFlowDefinition } from '@beeff/sentenza';
+import type { Agent, FlowStep } from '@beeff/follow-through';
+import { validateFlowDefinition } from '@beeff/follow-through';
 import { buildCatalog } from '../src/config/catalog.js';
 import { builtInTemplates, discussionAnalysis } from '../src/templates/index.js';
 

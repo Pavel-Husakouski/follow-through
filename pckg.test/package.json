@@ -1,23 +1,23 @@
 {
-    "name": "@beeff/sentenza-test",
+    "name": "@beeff/follow-through-test",
     "version": "0.0.0",
     "private": true,
     "type": "module",
-    "description": "Discussion-analysis app and integration tests for @beeff/sentenza.",
+    "description": "Discussion-analysis app and integration tests for @beeff/follow-through.",
     "scripts": {
-        "build": "npm run build --workspace @beeff/sentenza && node scripts/build.mjs",
+        "build": "npm run build --workspace @beeff/follow-through && node scripts/build.mjs",
         "prestart": "npm --prefix .. run build",
         "start": "NODE_OPTIONS=--use-system-ca node --env-file=../.env dist/run.js",
-        "preplan": "npm run build --workspace @beeff/sentenza",
+        "preplan": "npm run build --workspace @beeff/follow-through",
         "plan": "NODE_OPTIONS=--use-system-ca ../node_modules/.bin/tsx --env-file=../.env src/plan.ts",
-        "precheck-mcp": "npm run build --workspace @beeff/sentenza",
+        "precheck-mcp": "npm run build --workspace @beeff/follow-through",
         "check-mcp": "../node_modules/.bin/tsx --env-file=../.env scripts/check-mcp.ts",
         "typecheck": "../node_modules/.bin/tsc --project ./tsconfig.json",
-        "pretest": "npm run build --workspace @beeff/sentenza",
+        "pretest": "npm run build --workspace @beeff/follow-through",
         "test": "node --import tsx --test test/*.test.ts"
     },
     "dependencies": {
-        "@beeff/sentenza": "*",
+        "@beeff/follow-through": "*",
         "@modelcontextprotocol/sdk": "^1.0.0",
         "js-yaml": "^4.1.0"
     },

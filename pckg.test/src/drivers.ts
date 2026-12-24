@@ -1,6 +1,6 @@
-import type { CallModel, CallTool, RawToolResult, SystemResources } from '@beeff/sentenza';
-import type { System } from '@beeff/sentenza';
-import type { ProviderTask } from '@beeff/sentenza';
+import type { CallModel, CallTool, RawToolResult, SystemResources } from '@beeff/follow-through';
+import type { System } from '@beeff/follow-through';
+import type { ProviderTask } from '@beeff/follow-through';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { ChatCompletion, ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat';

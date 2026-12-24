@@ -1,5 +1,5 @@
-import type { Agent, FlowDefinition } from '@beeff/sentenza';
-import { defineFlow, ensureDir, parallel, sequence, steps } from '@beeff/sentenza';
+import type { Agent, FlowDefinition } from '@beeff/follow-through';
+import { defineFlow, ensureDir, parallel, sequence, steps } from '@beeff/follow-through';
 
 const REQUIRED_AGENTS = [
     'validator',

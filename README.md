@@ -1,7 +1,7 @@
 In honour of Lee Van Cleef and Angel Eyes
 
-![Lee Van Cleef](https://raw.githubusercontent.com/Pavel-Husakouski/sentenza/main/img/lee_van_cleef.jpeg 'Lee Van Cleef as Angel Eyes')
+![Lee Van Cleef](https://raw.githubusercontent.com/Pavel-Husakouski/follow-through/main/img/lee_van_cleef.jpeg 'Lee Van Cleef as Angel Eyes')
 
-# sentenza
+# follow-through
 
-Workspace for the `@beeff/sentenza` library and the discussion-analysis app.
+Workspace for the `@beeff/follow-through` library and the discussion-analysis app.

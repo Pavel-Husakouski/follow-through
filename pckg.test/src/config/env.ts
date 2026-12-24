@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { resolveSlot, spawnAgent } from '@beeff/sentenza';
+import { resolveSlot, spawnAgent } from '@beeff/follow-through';
 
-const PACKAGE_NAME = '@beeff/sentenza-test';
+const PACKAGE_NAME = '@beeff/follow-through-test';
 
 const packageRoot = findPackageRoot(path.dirname(fileURLToPath(import.meta.url)));
 

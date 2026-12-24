@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { readdirSync, readFileSync } from 'node:fs';
 import yaml from 'js-yaml';
-import { Agent, FlowDefinition, validateFlowDefinition } from '@beeff/sentenza';
+import { Agent, FlowDefinition, validateFlowDefinition } from '@beeff/follow-through';
 
 export { validateFlowDefinition };
 
